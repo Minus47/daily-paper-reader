@@ -1,0 +1,1147 @@
+2 December 2026
+An Empirical Comparison of Pretraining Objectives
+for EEG Foundation Models
+Jiansheng Niu, Maurice Abou Jaoude, Aravind Ravi, Taha Morshedzadeh,
+Nicolas Florez Torres, David Marcel Baum, Christopher Aimone
+InteraXon Inc.
+Pretraining objectives are a central design choice for EEG foundation models, yet their effects
+are difficult to isolate because existing models also differ in data, architecture, and evaluation.
+We compare masked autoencoding (MAE), autoregressive prediction (AR), and subject-level
+contrastive learning (SLCL) using a shared tokenizer and backbone pretrained on 50,894
+hours of consumer EEG, and evaluate them on eight downstream tasks. The objective shapes
+both downstream strengths and their distribution across layers. MAE learns the most broadly
+useful representations, with performance peaking at intermediate layers. AR and SLCL
+specialize in temporal prediction and subject-specific information, respectively. However,
+specialization can reduce downstream usefulness: SLCL falls below an untrained network on
+two tasks. To investigate these differences, we remove linear associations with six classical
+EEG feature families at every layer. Each task uses a different combination of classical EEG
+features, which form a shared foundation across objectives in early layers. Pretraining adds
+task-relevant information beyond their linear contribution: these gains emerge early for SLCL,
+in the middle layers for MAE, and later for AR. Together, these findings show how pretraining
+formulations shape the development and retention of task capabilities, supporting the joint
+selection of objective and layer for each downstream task.
+1. Introduction
+Electroencephalography (EEG) non-invasively records brain activity with high temporal resolu-
+tion and relatively low cost, supporting applications in brain-computer interfaces (BCI), clinical
+assessment, and mental state decoding. Yet, EEG signals are inherently difficult to decode due to
+low signal-to-noise ratio, non-stationarity, and pronounced inter-subject variability. Foundation
+models address these challenges by learning representations from large unlabelled EEG corpora
+that transfer through fine-tuning or linear probing and can outperform supervised learning from
+scratch when labels are limited (Banville et al., 2021; Jiang et al., 2024; El Ouahidi et al., 2025;
+Döner et al., 2025; Jiang et al., 2025; Niu et al., 2025).
+Self-supervised pretraining learns from unlabelled data through objectives that shape the resulting
+representations. In natural language processing, autoregressive (AR) next-token prediction has been
+the dominant paradigm (Radford et al., 2018; Brown et al., 2020), while masked prediction remains
+central to representation learning (Devlin et al., 2019). In computer vision, the trajectory has been
+more varied: contrastive learning (CL) closed much of the gap with supervised features (Chen
+et al., 2020), masked autoencoders (MAE) showed that reconstructing heavily masked images
+yields strong representations (He et al., 2022), and autoregressive image modelling has re-emerged
+as a competitive alternative (El-Nouby et al., 2024; Fini et al., 2025).
+Together, prior work
+suggests distinct representational biases: masked reconstruction favours contextual integration, AR
+emphasizes predictive dependencies (Zhang et al., 2024), and CL promotes features shared across
+paired views or modalities (Radford et al., 2021). This motivates a controlled examination of how
+these objectives shape EEG representations and transfer across tasks.
+These pretraining paradigms are increasingly being adapted to physiological time-series data. In
+photoplethysmography (PPG) and electrocardiography (ECG), Abbaspourazad et al. (2024) showed
+that subject-level contrastive learning captures participant-specific physiological information, while
+Narayanswamy et al. (2025) demonstrated predictable scaling of masked-input modelling across
+wearable sensor data.
+In electromyography (EMG), aligning EMG with complementary pose
+information through contrastive learning improved gesture generalization (Cui et al., 2025).
+In EEG, foundation-model development has centred primarily on masked prediction. LaBraM (Jiang
+et al., 2024) tokenizes EEG patches into discrete neural codes and predicts masked codes from
+Correspondence to: chris@interaxon.ca
+1
+arXiv:2612.04233v1  [cs.LG]  2 Dec 2026
+
+
+visible context, providing an MAE formulation compatible with a shared tokenizer. Subsequent
+models extend masked pretraining to heterogeneous recording configurations through Fourier-based
+positional encodings in REVE (El Ouahidi et al., 2025), topology-agnostic latent compression in
+LUNA (Döner et al., 2025), and a shared EEG–MEG sensor space in BrainOmni (Xiao et al., 2025).
+These models demonstrate the flexibility of masked pretraining but couple the objective with
+specialized mechanisms for sensor heterogeneity.
+Contrastive and autoregressive objectives have also been explored in EEG, although less extensively
+than masked prediction. Banville et al. (2021) examined relative positioning, temporal shuffling,
+and contrastive predictive coding as self-supervised tasks for clinical EEG, illustrating several ways
+in which temporal structure can provide supervision without annotations. For consumer wearable
+EEG, Niu et al. (2025) used subject-level contrastive learning to capture inter-subject variability,
+following evidence that cross-session participant pairing can preserve important subject-dependent
+features in wearable EEG and other biosignals (Abbaspourazad et al., 2024). NeuroLM (Jiang et al.,
+2025) provides an EEG-specific formulation in which embeddings from a frozen vector-quantized
+encoder are processed using multi-channel next-token prediction.
+Although all three objective families have been applied to EEG, differences in training data, channel
+layouts, architectures, and evaluation protocols prevent their effects from being isolated through
+cross-paper comparison. Recent surveys catalogue the available methods but leave this relationship
+unresolved (Weng et al., 2025).
+Recent benchmarks compare independently developed EEG
+foundation models under matched fine-tuning pipelines (Xiong et al., 2026; Lee et al., 2025),
+where training data, tokenization, and architecture vary together with the objective. A controlled
+comparison combining downstream evaluation with an analysis of established EEG features is
+therefore needed to determine how the objectives shape learned representations and how these
+differences relate to performance across tasks.
+Based on this literature, we compare three EEG pretraining formulations: NeuroLM-style AR (Jiang
+et al., 2025) for prediction across time, LaBraM-style MAE (Jiang et al., 2024) for predicting masked
+EEG tokens, and subject-level contrastive learning (SLCL) for aligning recordings from the same
+participant across sessions (Niu et al., 2025; Abbaspourazad et al., 2024). We retain NeuroLM’s
+EEG autoregressive task without its language components, replace LaBraM’s raw-patch inputs with
+frozen tokenizer features, and train SLCL on the same features. All three formulations share a frozen
+tokenizer and GPT-2 backbone architecture (Radford et al., 2019), while retaining their respective
+prediction, masking, and pairing procedures. Each formulation also retains its native attention mask,
+causal for AR and bidirectional for MAE and SLCL. We therefore compare complete pretraining
+formulations and use untrained backbones with matching masks to separate architectural effects.
+We train each formulation with a 306 M-parameter backbone on a 50,894-hour four-channel
+meditation and sleep EEG corpus. Using matched frozen-representation evaluation protocols, we
+assess sleep staging, Hori staging, age regression, gender classification, inter-subject variability
+(ISV), and sleep-onset trajectory prediction (SOTP) on consumer EEG, alongside the public clinical
+EEG benchmarks TUAB and TUEV. We further test whether objective-specific strengths persist after
+low-rank adaptation (LoRA) fine-tuning. To understand how these task capabilities develop, we
+compare trained and untrained backbones across layers, identifying where pretraining improves
+downstream performance. We then remove linear associations with established EEG features at
+each layer to examine their contribution to task performance and determine which learned gains
+persist after erasure. Our contributions are as follows:
+• Controlled comparison of pretraining objectives. We compare AR, MAE, and SLCL across eight
+tasks under shared conditions, with both linear probing and LoRA fine-tuning.
+• Layer-wise representation analysis. We examine how task and pretraining objective affect
+downstream performance across model depth.
+• EEG feature reliance. We test how downstream predictions rely on established spectral, spatial,
+and temporal EEG features, and what pretraining adds beyond them.
+2. Methods
+We use a two-stage framework to compare AR, MAE, and SLCL with a common input representation
+and backbone architecture. Stage 1 trains a vector-quantized tokenizer, whose encoder and codebook
+are then frozen. Stage 2 trains a GPT-2 backbone under each objective using the same encoder
+features. Figure 1 summarizes the framework.
+2
+
+
+Figure 1: Two-stage architecture and the three pretraining objectives. Stage 1 segments 60 s
+four-channel EEG windows into one-second single-channel patches and trains a vector-quantized
+tokenizer to reconstruct each patch’s waveform and Fourier magnitude. The encoder and codebook
+are then frozen. Stage 2 passes the encoder features to a shared GPT-2 backbone trained with
+autoregressive prediction (AR), masked autoencoding (MAE), or subject-level contrastive learning
+(SLCL), shown in the three lower panels.
+Notation.
+Let X ∈RC×T denote a multi-channel EEG window with C = 4 channels and T time
+samples at sampling rate fs = 128 Hz. We segment X into non-overlapping single-channel patches
+{xi ∈RP }N
+i=1 with patch length P = 128 samples (one second of signal), the total token count is
+N = C T/P. For the 60 s windows used throughout pretraining, T = 7680 and N = 240.
+2.1. Stage 1: Vector-Quantized EEG Tokenizer
+The tokenizer follows NeuroLM and LaBraM (Jiang et al., 2024; 2025). A Transformer maps each
+patch to a 128-dimensional vector, assigns it to the nearest of 1,024 cosine-normalized codebook
+entries, and reconstructs its waveform and Fourier magnitude. Its VQ-VAE objective is
+LVQ =
+N
+X
+i=1
+hot
+i −xi
+2
+2 +
+of
+i −ϕi
+2
+2 +
+sg
+ ℓ2(qi)
+
+−ℓ2(uzi)
+2
+2 +
+ℓ2(qi)−sg
+ ℓ2(uzi)
+2
+2
+i
+, (1)
+Here, xi and ϕi are the waveform and Fourier-magnitude targets for patch i, and ot
+i and of
+i are the
+corresponding decoder predictions. The encoder output hi ∈R768 is projected to qi ∈R128 for
+quantization, with zi denoting the selected codebook index and uzi ∈R128 its embedding. The
+operator ℓ2(·) denotes unit-length normalization, sg(·) stops gradients, and N is the number of
+patches. The codebook uses exponential moving-average updates (van den Oord et al., 2017). The
+encoder attends across all N patches, giving each feature hi access to the full window. The same
+trained encoder and codebook are frozen and reused in every Stage-2 run.
+2.2. Stage 2: Shared Backbone, Three Objectives
+All three formulations use the same GPT-2 architecture with 305.7 M parameters and 24 blocks. Each
+backbone receives the continuous feature sequence h1:N ∈RN×De from the frozen encoder, where
+De = 768. AR predicts subsequent codebook indices, MAE predicts indices at masked positions,
+and SLCL contrasts pooled representations of augmented recordings from the same participant.
+Each objective is trained on the full corpus for 50 epochs using AdamW, a batch size of 1,024, and a
+cosine learning-rate schedule with a peak learning rate of 6 × 10−4. This design matches training
+3
+
+
+exposure and schedule across objectives, without equalizing computational cost or requiring a
+common convergence criterion. Each run is repeated with three seeds. Full hyperparameters are
+reported in Appendix A.
+Autoregressive Pretraining. AR follows NeuroLM’s multi-channel autoregressive formulation,
+predicting the next time step’s EEG codebook indices from preceding encoder features (Jiang et al.,
+2025). The frozen tokenizer produces a continuous feature and a discrete codebook index for each
+one-second channel patch. The backbone receives the continuous features, while the indices serve
+as prediction targets. A stair-stepping attention mask allows each backbone token at time t to attend
+to features from all channels up to and including t, then predict its own channel’s codebook index
+at t + 1. Training minimizes the next-time-step cross-entropy:
+LAR = −
+S−1
+X
+t=1
+C
+X
+c=1
+log pθ(zc,t+1 | h1:C,1:t) ,
+(2)
+where C = 4 is the number of channels, S is the number of one-second time steps, zc,t+1 is the
+target codebook index for channel c at time t + 1, and h1:C,1:t denotes the encoder features at
+positions up to time t across all channels. The predictor, parameterized by θ, assigns probabilities
+over the 1,024 codebook entries. Our AR variant retains only EEG next-token prediction, omitting
+NeuroLM’s text branch, merged EEG and text vocabulary, and EEG–text alignment loss.
+Masked Autoencoder Pretraining.
+MAE follows the masked EEG modelling formulation of
+LaBraM (Jiang et al., 2024), predicting codebook indices at masked positions from the visible
+context (Figure 1, MAE panel), but operates on frozen Stage-1 encoder features rather than raw
+EEG patches, unlike the original LaBraM. We sample a mask M ⊂{1, . . . , N} uniformly without
+replacement from the channel–time positions, with |M| = ⌊0.5N⌋, and replace the features at
+masked positions with a learnable embedding e[MASK] ∈RDe, yielding a corrupted sequence ˜h1:N.
+The backbone processes this corrupted sequence and predicts the tokenizer’s codebook indices at the
+masked positions, where the cross-entropy loss is evaluated. Following LaBraM, a second pass uses
+the complementary mask ¯
+M, yielding ˜h′
+1:N and making the previously visible positions prediction
+targets. Both passes reuse the same tokenizer targets, and their losses are summed:
+LMAE = −
+X
+i∈M
+log pθ
+ zi | ˜h1:N
+
+−
+X
+i∈¯
+M
+log pθ
+ zi | ˜h′
+1:N
+
+,
+(3)
+Subject-Level Contrastive Learning Pretraining. We adopt subject-level contrastive learning
+following evidence that participant-level pairing improves age and sex prediction over segment-
+level pairing in wearable EEG (Niu et al., 2025), consistent with findings on demographic and
+physiological targets in PPG and ECG (Abbaspourazad et al., 2024). Positive pairs consist of 60 s
+windows from different sessions of the same participant, while windows from other participants
+serve as negatives. Each window randomly receives one raw-signal augmentation: temporal
+masking, amplitude scaling, additive noise, or a time shift. Backbone outputs are mean-pooled and
+ℓ2-normalized to obtain a window embedding g. Let gi
+1 and gi
+2 denote the embeddings of the two
+augmented windows from participant i. Following Niu et al. (2025); Abbaspourazad et al. (2024),
+we combine a symmetric contrastive loss with KoLeo regularization (Sablayrolles et al., 2019):
+LCL = −1
+2B
+X
+a̸=b
+B
+X
+i=1
+log
+exp(sim(gi
+a, gi
+b)/τ)
+PB
+j=1 exp(sim(gia, gj
+b)/τ)
+−λKL
+2B
+2
+X
+a=1
+B
+X
+i=1
+log min
+j̸=i ∥gi
+a −gj
+a∥2
+2,
+(4)
+where (a, b) ∈{(1, 2), (2, 1)}, τ = 0.05, and λKL = 10−5. Exact augmentation ranges and
+implementation details are in Appendix A.
+2.3. Layer-wise Feature Erasure
+We examine how downstream performance depends on linear associations between learned represen-
+tations and established EEG features, and how this dependence varies across objectives and layers.
+EEG features. We compute six families of features from the EEG windows of each task: band power,
+spectral shape (Donoghue et al., 2020), coherence (Halliday et al., 1995), α-peak frequency, α
+asymmetry (Smith et al., 2017; Hashemi et al., 2016), and power trends (Abbaspoor et al., 2026).
+4
+
+
+These are among the handcrafted features most widely used across EEG tasks, and each has an
+established physiological interpretation. Definitions are given in Appendix B.
+Feature erasure. At each layer, we train a linear probe on frozen representations and measure
+held-out task performance, except for ISV, which keeps nearest-neighbour retrieval. We then apply
+LEACE (Belrose et al., 2023), an affine transformation that eliminates empirical cross-covariance
+with selected EEG features while minimizing mean-squared distortion of the representations. The
+eraser is fitted only on training participants, and the probe is evaluated after erasure without
+refitting. The performance decrease measures sensitivity to removing these linear associations.
+Because feature families are correlated, their individual erasure effects need not sum to the joint
+effect. For every subset of available families, we therefore fit one eraser jointly to all its variables.
+Exact Shapley values (Shapley, 1953) average each family’s marginal effect over all subsets of the
+other families, allocating the joint performance loss among them (Appendix C).
+Untrained reference. We repeat the analysis with randomly initialized backbones that share the
+pretrained tokenizer and architecture, using causal attention for AR and bidirectional attention for
+MAE and SLCL. Probes and erasers are fitted separately using the same data splits. Before erasure,
+the difference between the trained and untrained scores is the overall gain from pretraining. After
+erasure, the same difference is the part of this gain that remains after removing linear associations
+with the erased features.
+3. Experimental Setup
+Datasets. We use non-public consumer EEG datasets for pretraining and in-domain evaluation, and
+public clinical EEG datasets for external evaluation. All consumer EEG was recorded with the Muse
+2 and Muse S headbands (InteraXon Inc., Toronto, Canada), which share the same four-electrode
+layout (TP9, AF7, AF8, TP10) and a native sampling rate of 256 Hz. The datasets were collected
+in compliance with the privacy policy agreed upon by users, ensuring informed consent regarding
+the use of EEG data for scientific research. All data were de-identified and analysed retrospectively.
+Pretraining used two large-scale unlabelled datasets of meditation and sleep sessions totalling
+50,894 hours of EEG. Downstream evaluation used six supervised tasks covering sleep staging, Hori
+staging (Strauss et al., 2022), age regression, gender classification, inter-subject variability (ISV),
+and sleep-onset trajectory prediction (SOTP), summarized in Table 1 and detailed in Appendix D.
+SOTP forecasts the change in theta- and alpha-band power 1, 2, and 5 minutes after a 60 s EEG
+window. Participants in the consumer EEG evaluation sets are excluded from pretraining. To test
+transfer beyond the source corpus, we additionally evaluate on publicly available TUAB (binary
+abnormality detection) and TUEV (six-class event classification). For each external dataset, we
+construct a four-channel montage approximating the Muse channel layout using six available
+electrodes referenced to a synthetic frontal signal (exact mapping provided in Appendix D).
+Table 1: Pretraining and consumer-EEG downstream datasets.
+Dataset
+Sessions Win/sess Window len. Mean dur. Total EEG Type
+Metric
+Pretraining
+Meditation 149,429
+10
+60 s
+11.7 min
+29,138 h unsupervised —
+Sleep
+2,754
+300
+60 s
+7.9 h
+21,756 h unsupervised —
+Downstream, consumer EEG
+sleep
+355
+250
+30 s
+7.0 h
+2,485 h 5-class
+κ ↑
+hori
+85
+250
+10 s
+6.5 h
+553 h 9-class
+κ ↑
+agereg
+4,149
+10
+60 s
+13.6 min
+940 h regression
+MAE (yr) ↓
+gender
+4,188
+10
+60 s
+13.6 min
+949 h binary
+bal. acc. ↑
+ISV
+3,310
+5
+60 s
+10.4 min
+574 h 662-class
+top-1 (KNN) ↑
+SOTP
+540
+139
+60 s
+17.5 min
+158 h regression
+R2 ↑
+Preprocessing and sampling. Pretraining and consumer-EEG downstream recordings undergo
+notch filtering at 50 and 60 Hz, bandpass filtering at 0.1–49 Hz, and resampling to 128 Hz.
+Pretraining samples 60 s windows uniformly from each session. Downstream window lengths follow
+the task annotations, with 30 s for sleep, 10 s for Hori, and 60 s for age, gender, ISV, and SOTP.
+TUAB and TUEV recordings undergo montage conversion, line-noise notch filtering, 0.1–49 Hz
+bandpass filtering, and resampling to 128 Hz before window extraction. TUAB recordings are
+5
+
+
+divided into non-overlapping 10 s windows from the start of each recording, discarding incomplete
+tails. TUEV supplies one 5 s window centred on each annotated event, allowing windows to overlap.
+Dataset construction and sampling details are provided in Appendix D.
+Frozen-representation evaluation.
+We evaluate the pretrained representations against two
+baselines: VQ-only, which uses the frozen Stage-1 encoder without backbone pretraining, and
+bandpower, which uses handcrafted spectral features (Appendix D). For VQ-only, each window
+embedding is obtained by mean-pooling the VQ encoder’s final-layer outputs.
+For the three
+pretrained models, we instead pool the corresponding backbone’s final-layer outputs.
+For consumer-EEG classification tasks, we fit logistic regression probes, while age prediction and
+SOTP use ridge regression. Using the metrics in Table 1, we estimate performance with five-fold
+subject-disjoint cross-validation and nested validation. In each iteration, four outer folds are split
+80/20 by participant to select regularization, and the remaining fold is held out for testing. ISV uses
+five sessions from each of 662 participants. Each session serves once as the query, with the other
+four forming the gallery, yielding five evaluation folds. Each query window is assigned to its nearest
+gallery participant by cosine similarity, giving chance accuracy of 1/662 ≈0.15%. We report means
+and population standard deviations across folds, with full probe settings in Appendix D.
+For TUAB and TUEV, we retain the dataset-provided test partitions, following the fixed-test evalua-
+tion used by REVE (El Ouahidi et al., 2025). The remaining participants are divided into training and
+validation sets in ratios of 80/20 for TUAB and 90/10 for TUEV. We train a single fully connected
+layer preceded by dropout on frozen, mean-pooled embeddings using cross-entropy loss, with
+validation balanced accuracy guiding learning-rate scheduling and early stopping. Performance
+is reported as mean balanced accuracy and population standard deviation over 10 probe seeds,
+evaluated on individual TUAB windows or TUEV events. Full training settings and differences from
+published protocols are given in Appendix D.
+LoRA fine-tuning. To evaluate transfer after adapting the backbone, we apply rank-8 LoRA to
+the attention projections in every block of the three models, keeping the Stage-1 tokenizer frozen.
+Learning rate, training duration, and adapter dropout are selected on validation data for each model
+and task. Sleep, Hori, age, gender, and SOTP use participant-grouped five-fold cross-validation,
+while TUAB and TUEV use fixed splits and five seeds. ISV uses frozen nearest-neighbour evaluation
+and is not included in fine-tuning. Task-specific splits and training details are provided in Appendix E.
+Layer-wise analysis. We evaluate all eight tasks at every layer of the trained and untrained
+backbones, before and after feature erasure (Figures 2 and 3). A separate readout is fitted at each
+layer, using regularized logistic regression for classification and ridge regression for age and SOTP,
+while ISV retains nearest-neighbour retrieval. Regularization is selected on validation participants,
+and test participants are excluded from fitting and selection. Evaluation pools are dedicated and
+participant-disjoint, including held-out participants for ISV, so scores are not directly comparable
+with Table 2. Erasure details are in Appendix C.
+Pretraining seeds. Each objective is pretrained with three random seeds. For AR, MAE, and SLCL,
+Table 2 and Figure 2 report the mean and population standard deviation across the three pretraining
+runs. The bandpower and VQ-only baselines involve no backbone pretraining, and their standard de-
+viations are computed across evaluation folds, or across probe seeds for TUAB and TUEV. The feature-
+erasure analysis (Figure 3) and the appendix experiments use one pretraining run per objective.
+4. Results
+4.1. Downstream Evaluation
+Linear probing. The shared tokenizer already supports better downstream performance than
+handcrafted bandpower features on all eight tasks (Table 2). Further backbone pretraining improves
+on this baseline in different ways: AR and MAE improve sleep, age, gender, TUAB, and TUEV
+performance, while SLCL produces the largest ISV gain, increasing top-1 accuracy from 0.243 to
+0.502. None of the objectives substantially improves Hori performance. SLCL does not improve
+gender classification (0.641 versus 0.642 for VQ-only) and performs worse than VQ-only on TUEV
+(0.400 versus 0.439). On SOTP, only AR scores above VQ-only, by a small margin (0.490 versus
+0.482), while MAE and SLCL score below it.
+6
+
+
+LoRA fine-tuning.
+LoRA fine-tuning improves AR and MAE on every task (Table 2). SLCL improves
+on TUAB, TUEV, and SOTP, with a marginal gain on Hori (0.280 to 0.284), and ranks last on every
+task. Fine-tuning also removes most of the advantages that AR held under frozen probing: MAE
+overtakes AR on sleep staging (0.686 versus 0.679) and on SOTP (0.556 versus 0.533), where it
+had trailed by 0.051. Hori is the only task on which AR remains ahead, by 0.006. MAE therefore has
+the highest score on six of the seven fine-tuned tasks, making it the most broadly effective objective.
+Table 2: Downstream performance at the final layer. For AR, MAE, and SLCL, values are the mean
+± population standard deviation over three pretraining seeds. For bandpower and VQ only, values
+are from a single run, with the population standard deviation over five folds (ten probe seeds for
+TUAB and TUEV). Bold and underline indicate the best and second-best of the three objectives per
+task within each evaluation block. A dash indicates an unevaluated setting.
+Model
+Sleep
+Hori
+Age
+Gender
+ISV
+TUAB
+TUEV
+SOTP
+κ ↑
+κ ↑
+MAE (yr) ↓
+bal. acc. ↑
+top-1 ↑
+bal. acc. ↑
+bal. acc. ↑
+R2 ↑
+Bandpower 0.497±0.016 0.272±0.020
+9.22±0.24
+0.631±0.004 0.196±0.009 0.739±0.002 0.384±0.012 0.377±0.019
+VQ only
+0.600±0.012 0.304±0.021
+8.80±0.12
+0.642±0.003 0.243±0.004 0.747±0.005 0.439±0.015 0.482±0.024
+Linear probing
+AR
+0.667±0.001 0.311±0.002
+8.06±0.01
+0.678±0.002 0.200±0.002 0.768±0.000 0.470±0.008 0.490±0.001
+MAE
+0.660±0.027 0.299±0.012
+7.95±0.34
+0.709±0.014 0.249±0.047 0.772±0.006 0.509±0.030 0.439±0.014
+SLCL
+0.624±0.005 0.280±0.002
+8.52±0.02
+0.641±0.002 0.502±0.013 0.768±0.003 0.400±0.002 0.351±0.004
+LoRA fine-tuning
+AR
+0.679±0.004 0.317±0.007
+7.93±0.02
+0.693±0.000
+–
+0.804±0.001 0.492±0.008 0.533±0.002
+MAE
+0.686±0.015 0.311±0.008
+7.48±0.39
+0.732±0.014
+–
+0.812±0.004 0.527±0.020 0.556±0.003
+SLCL
+0.605±0.007 0.284±0.008
+8.53±0.04
+0.632±0.006
+–
+0.791±0.002 0.418±0.006 0.423±0.042
+4.2. Layer-wise Task Performance
+The frozen-representation results in Table 2 evaluate the backbone outputs, but task-relevant
+information may be more accessible at intermediate layers. We therefore evaluate all eight tasks
+across depth, comparing each pretrained model with an attention-matched untrained backbone and
+the tokenizer alone (Figure 2). The following comparisons use the three-seed mean curves and their
+observed peaks.
+Pretraining gains depend on the task. On sleep, Hori, ISV, TUAB, and TUEV, untrained scores
+remain within 0.016 of the tokenizer at every layer, whereas pretrained models can develop larger
+improvements. Across all eight tasks, 22 of the 24 objective–task pairs outperform their matched
+untrained reference at one or more layers. The exceptions are SLCL on TUEV and SOTP, which
+remain below the reference from the first transformer layer onward. Thus, pretraining can improve
+or reduce downstream performance under the same evaluation protocol.
+Gains emerge at objective-specific depths. On tasks that benefit from pretraining, SLCL’s gains
+are evident in the early layers, MAE’s develop in the middle layers, and AR’s appear later. Peak task
+scores follow a similar ordering: SLCL peaks at layers 8–16 on its improving tasks except ISV, where
+it peaks at the output. MAE peaks at layers 12–19, and AR at layers 15–20. AR’s peak occurs later
+than MAE’s on seven tasks and at the same layer on age prediction.
+Final-layer evaluation can understate representation quality. Of the 22 curves with a positive
+pretraining gain, 21 attain their highest score at an intermediate layer (layers 8–20). SLCL on ISV
+is the exception. The decline toward the output differs across objectives: MAE’s peak-to-output
+decrease exceeds AR’s on seven of eight tasks. Within the layer-wise evaluation, MAE has the highest
+observed peak score on six tasks, including small numerical leads over AR on sleep (0.686 versus
+0.680 κ) and Hori (0.312 versus 0.309 κ). These findings support selecting the pretraining objective
+and representation layer jointly for each downstream task.
+4.3. Layer-wise Feature Erasure
+Figure 3 evaluates how task performance changes after removing linear associations with classical
+EEG features. Joint erasure measures the overall effect, while Shapley allocations distribute the
+resulting loss among feature families.
+7
+
+
+Figure 2: Downstream task performance across layers. AR, MAE, and SLCL are compared with
+untrained causal and bidirectional backbones and the tokenizer alone (VQ only). Coloured lines
+show the mean over three pretraining seeds, and shaded bands ±1 population standard deviation
+across seeds.
+Different tasks rely on different EEG features. Band power receives the largest average share
+of the positive Shapley allocations on every task, with particularly large shares on sleep and Hori
+staging. Age prediction also draws substantially on α-peak frequency and coherence. These patterns
+are consistent with established spectral correlates of sleep and spatial correlates of age (Vallat &
+Walker, 2021; Banville et al., 2024). Appreciable allocations to power trends are concentrated on
+SOTP, where they are smaller for SLCL than for AR and MAE.
+The three objectives draw a similar linear contribution from classical EEG features. Removing
+linear associations with these features causes similar performance drops in trained and untrained
+models on most tasks. However, compared with their untrained references, SLCL relies less on these
+associations for ISV, while AR and MAE rely more on them for age prediction.
+Classical EEG features provide a stable foundation, while deeper layers add task capabilities.
+Early layers depend heavily on these features. For example, joint erasure reduces sleep-staging
+performance from approximately 0.6 to 0.1 κ. Yet this contribution remains roughly constant as
+performance improves toward the best layer, reflected in the similar height of the coloured bands in
+Figure 3 for 18 of the 22 pairs that benefit from pretraining. Most of the improvement therefore
+appears in the performance retained after erasure: the trained models’ dashed black lines rise,
+while the untrained references’ dashed grey lines remain largely flat. The growing gap between
+them, shown in pink, captures the additional benefit of pretraining after removing these linear
+associations. Consistent with Section 4.2, this benefit emerges early for SLCL, in the middle layers
+for MAE, and later for AR.
+5. Discussion
+Under shared data, tokenizer, and architecture, each objective performs best on the kind of task that
+its pretext task rewards, and at matched pretraining compute the leading objective is unchanged
+on most tasks (Appendix F). MAE reconstructs masked content from its context and transfers most
+broadly. It leads age prediction, gender classification, and EEG event classification, stays close to
+AR on sleep and Hori staging, and after LoRA fine-tuning has the highest score on every fine-tuned
+task except Hori staging. A plausible reason is that EEG is non-stationary: to fill in a masked
+segment from its context, the model must describe the signal as it is at each moment, and many
+8
+
+
+Figure 3: Task performance before and after feature erasure across layers. Rows are tasks and
+columns are objectives. Solid lines show task performance, and dashed lines show performance
+after erasing all available feature families, for trained backbones (black) and untrained backbones
+with matching attention masks (grey). The distance between the solid and dashed black lines is
+the erasure loss, which the coloured bands divide among the feature families by Shapley allocation.
+Pink dotted regions show the gain remaining after erasure, where the trained backbone stays above
+the untrained one. Arrows mark the erasure loss at the final layer.
+tasks can use this description. This breadth suggests masked reconstruction as a default pretext task
+for EEG. AR and SLCL have narrower strengths. AR predicts the future from the past and leads
+SOTP under frozen probing. SLCL aligns recordings of the same participant and leads ISV, and its
+9
+
+
+advantage persists across nights within the same sleep stage (Appendix G), showing that it keeps
+subject-specific information within a physiological state.
+Specialization can also reduce a representation’s usefulness. On TUEV and SOTP, SLCL performs
+worse than the corresponding untrained backbone from the first transformer layer onward. Together
+with its lower dependence on power trends for SOTP, this suggests that aligning recordings of the
+same participant may suppress changes within a participant that event classification and forecasting
+draw on. Separating participants also does not require the attributes they share with others: SLCL
+adds little on age and gender, where MAE performs best. This pattern is specific to the chosen
+pairing rule, as other contrastive designs may emphasize different information (Tian et al., 2020;
+Banville et al., 2021).
+The choice of layer changes how the objectives compare. Wherever pretraining helps, the best score
+is almost always at an intermediate layer, consistent with related time-series findings (Feofanov
+et al., 2026). The gains develop at different depths: early for SLCL, in the middle layers for MAE,
+and later for AR, whose scores peak later than MAE’s on seven of the eight tasks. The final layer
+therefore does not represent the objectives equally. At its best layer, MAE has the highest score on
+six tasks and approaches the leading objective on the other two (Figure 2). On ISV, it approaches
+SLCL at intermediate layers, but the gap widens from 0.043 to 0.259 at the output, so a final-layer
+comparison understates the subject-specific information that MAE learns. On SOTP, AR exceeds its
+untrained backbone at intermediate layers but not at the output. Evaluating intermediate layers
+therefore reveals strengths that the final layer alone would miss.
+These strengths are built on a shared foundation. Classical spectral, spatial, and temporal features
+support performance in trained and untrained backbones alike: each task depends on the features
+that the literature links to it, and on most tasks removing linear associations with them lowers trained
+and untrained scores by similar amounts. Trained models nevertheless retain task-performance
+advantages after this removal, and these advantages grow with depth. In the early layers, most of
+the performance is sensitive to the erasure. In deeper layers, trained backbones usually outperform
+untrained ones after erasure. This remaining gain emerges from the first layer for SLCL on ISV, in
+the middle layers for MAE, and later and to a smaller extent for AR. MAE retains the largest gain on
+age and gender, which no pretext task predicts.
+6. Conclusion
+This controlled comparison shows that the pretraining objective shapes both the tasks that an EEG
+representation supports and the depth at which this support develops. These findings support
+choosing the objective and layer jointly for each downstream task. They favour intermediate MAE
+representations for broad use, SLCL outputs when subject-specific information is required, and
+intermediate AR representations for temporal prediction from frozen representations. Selecting the
+layer on development data is a first step, and learned layer combinations are left for future work.
+Several limitations constrain the scope of these findings. We compare three specific formulations,
+each with its native attention mask and targets, and alternative prediction, masking, or pairing
+designs may produce different results within each objective family. The shared reconstruction-trained
+tokenizer controls the input representation but may interact differently with each formulation. Full-
+parameter fine-tuning was not evaluated and could change the relative performance.
+10
+
+
+References
+Saman Abbaspoor, Ayman Aljishi, and Kari L. Hoffman. Experience reorganizes content-specific
+memory traces in macaques. Nature Neuroscience, 29:1976–1986, 2026.
+Salar Abbaspourazad, Oussama Elachqar, Andrew C. Miller, Saba Emrani, Udhyakumar Nallasamy,
+and Ian Shapiro. Large-scale training of foundation models for wearable biosignals. In Interna-
+tional Conference on Learning Representations (ICLR), 2024.
+Hubert Banville, Omar Chehab, Aapo Hyvärinen, Denis-Alexander Engemann, and Alexandre
+Gramfort. Uncovering the structure of clinical EEG signals with self-supervised learning. Journal
+of Neural Engineering, 18(4):046020, 2021.
+Hubert Banville, Maurice Abou Jaoude, Sean U.N. Wood, Chris Aimone, Sebastian C. Holst, Alexan-
+dre Gramfort, and Denis-Alexander Engemann. Do try this at home: Age prediction from sleep
+and meditation with large-scale low-cost mobile EEG. Imaging Neuroscience, 2, 2024.
+Nora Belrose, David Schneider-Joseph, Shauli Ravfogel, Ryan Cotterell, Edward Raff, and Stella
+Biderman. LEACE: Perfect linear concept erasure in closed form. In Advances in Neural Information
+Processing Systems, volume 36, pp. 66044–66063, 2023.
+Christopher S.Y. Benwell, Raquel E. London, Chiara F. Tagliabue, Domenica Veniero, Joachim
+Gross, Christian Keitel, and Gregor Thut. Frequency and power of human alpha oscillations drift
+systematically with time-on-task. NeuroImage, 192:101–114, 2019.
+Tom B. Brown, Benjamin Mann, Nick Ryder, Melanie Subbiah, Jared Kaplan, Prafulla Dhariwal,
+Arvind Neelakantan, Pranav Shyam, Girish Sastry, Amanda Askell, Sandhini Agarwal, Ariel
+Herbert-Voss, Gretchen Krueger, Tom Henighan, Rewon Child, Aditya Ramesh, Daniel M. Ziegler,
+Jeffrey Wu, Clemens Winter, Christopher Hesse, Mark Chen, Eric Sigler, Mateusz Litwin, Scott
+Gray, Benjamin Chess, Jack Clark, Christopher Berner, Sam McCandlish, Alec Radford, Ilya
+Sutskever, and Dario Amodei. Language models are few-shot learners. In Advances in Neural
+Information Processing Systems (NeurIPS), 2020.
+Ting Chen, Simon Kornblith, Mohammad Norouzi, and Geoffrey Hinton. A simple framework for
+contrastive learning of visual representations. In International Conference on Machine Learning
+(ICML), 2020.
+Wenhui Cui, Christopher Sandino, Hadi Pouransari, Ran Liu, Juri Minxha, Ellen L. Zippi, Aman
+Verma, Anna Sedlackova, Erdrin Azemi, and Behrooz Mahasseni. CPEP: Contrastive pose-EMG
+pre-training enhances gesture generalization on EMG signals. In NeurIPS Workshop on Foundation
+Models for the Brain and Body, 2025.
+Jacob Devlin, Ming-Wei Chang, Kenton Lee, and Kristina Toutanova. BERT: Pre-training of deep
+bidirectional transformers for language understanding. In NAACL-HLT, 2019.
+Berkay Döner, Thorir Mar Ingolfsson, Luca Benini, and Yawei Li. LUNA: Efficient and topology-
+agnostic foundation model for EEG signal analysis. In Advances in Neural Information Processing
+Systems (NeurIPS), 2025.
+Thomas Donoghue, Matar Haller, Erik J. Peterson, Paroma Varma, Priyadarshini Sebastian, Richard
+Gao, Torben Noto, Antonio H. Lara, Joni D. Wallis, Robert T. Knight, Avgusta Shestyuk, and
+Bradley Voytek. Parameterizing neural power spectra into periodic and aperiodic components.
+Nature Neuroscience, 23:1655–1665, 2020.
+Alaaeldin El-Nouby, Michal Klein, Shuangfei Zhai, Miguel Angel Bautista, Vaishaal Shankar, Alexan-
+der Toshev, Joshua M Susskind, and Armand Joulin. Scalable pre-training of large autoregressive
+image models. In International Conference on Machine Learning (ICML), 2024.
+Yassine El Ouahidi, Jonathan Lys, Philipp Thölke, Nicolas Farrugia, Bastien Pasdeloup, Vincent
+Gripon, Karim Jerbi, and Giulia Lioi. REVE: A foundation model for EEG – adapting to any setup
+with large-scale pretraining on 25,000 subjects. In Advances in Neural Information Processing
+Systems (NeurIPS), volume 38, 2025.
+11
+
+
+Vasilii Feofanov, Songkang Wen, Shifeng Xie, Simon Roschmann, Marius Alonso, Hongbo Guo,
+Romain Ilbert, Malik Tiomoko, Quentin Bouniot, Zeynep Akata, Lujia Pan, Jianfeng Zhang,
+and Ievgen Redko. Mantis: Lightweight foundation model for time series classification. In
+International Conference on Machine Learning (ICML), volume 306, pp. 30692–30719, 2026.
+Enrico Fini, Mustafa Shukor, Xiujun Li, Philipp Dufter, Michal Klein, David Haldimann, Sai Aitharaju,
+Victor G. Turrisi da Costa, Louis Béthune, Zhe Gan, Alexander Toshev, Marcin Eichner, Moin Nabi,
+Yinfei Yang, Joshua Susskind, and Alaaeldin El-Nouby. Multimodal autoregressive pre-training of
+large vision encoders. In IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR),
+2025.
+D. M. Halliday, J. R. Rosenberg, A. M. Amjad, P. Breeze, B. A. Conway, and S. F. Farmer. A framework
+for the analysis of mixed time series/point process data: Theory and application to the study of
+physiological tremor, single motor unit discharges and electromyograms. Progress in Biophysics
+and Molecular Biology, 64(2–3):237–278, 1995.
+Ali Hashemi, Lou J. Pino, Graeme Moffat, Karen J. Mathewson, Chris Aimone, Patrick J. Bennett,
+Louis A. Schmidt, and Allison B. Sekuler. Characterizing population EEG dynamics throughout
+adulthood. eNeuro, 3(6):ENEURO.0275–16.2016, 2016.
+Kaiming He, Xinlei Chen, Saining Xie, Yanghao Li, Piotr Dollár, and Ross Girshick. Masked au-
+toencoders are scalable vision learners. In IEEE/CVF Conference on Computer Vision and Pattern
+Recognition (CVPR), 2022.
+Wei-Bang Jiang, Li-Ming Zhao, and Bao-Liang Lu. Large brain model for learning generic represen-
+tations with tremendous EEG data in BCI. In International Conference on Learning Representations
+(ICLR), 2024.
+Wei-Bang Jiang, Yansen Wang, Bao-Liang Lu, and Dongsheng Li. NeuroLM: A universal multi-task
+foundation model for bridging the gap between language and EEG signals. In International
+Conference on Learning Representations (ICLR), 2025.
+Na Lee, Konstantinos Barmpas, Yannis Panagakis, Dimitrios Adamos, Nikolaos Laskaris, and Stefanos
+Zafeiriou. Are large brainwave foundation models capable yet? Insights from fine-tuning. In
+International Conference on Machine Learning (ICML), volume 267, pp. 32878–32888, 2025.
+Aleksandra Miljevic, Neil W. Bailey, Fidel Vila-Rodriguez, Sally E. Herring, and Paul B. Fitzgerald.
+Electroencephalographic connectivity: A fundamental guide and checklist for optimal study
+design and evaluation. Biological Psychiatry: Cognitive Neuroscience and Neuroimaging, 7(6):
+546–554, 2022.
+Girish Narayanswamy, Xin Liu, Kumar Ayush, Yuzhe Yang, Xuhai Xu, Shun Liao, Jake Garrison,
+Shyam Tailor, Jake Sunshine, Yun Liu, Tim Althoff, Shrikanth Narayanan, Pushmeet Kohli, Jiening
+Zhan, Mark Malhotra, Shwetak Patel, Samy Abdel-Ghaffar, and Daniel McDuff. Scaling wearable
+foundation models. In International Conference on Learning Representations (ICLR), 2025.
+Jiansheng Niu, Aravind Ravi, Nicolas Florez Torres, David Baum, Taha Morshedzadeh, Christopher
+Aimone, and Maurice Abou Jaoude. Foundation models on wearable EEG using self-supervised
+learning. In 47th Annual International Conference of the IEEE Engineering in Medicine and Biology
+Society (EMBC), 2025.
+Alec Radford, Karthik Narasimhan, Tim Salimans, and Ilya Sutskever. Improving language under-
+standing by generative pre-training. Technical report, OpenAI, 2018.
+Alec Radford, Jeffrey Wu, Rewon Child, David Luan, Dario Amodei, and Ilya Sutskever. Language
+models are unsupervised multitask learners. Technical report, OpenAI, 2019.
+Alec Radford, Jong Wook Kim, Chris Hallacy, Aditya Ramesh, Gabriel Goh, Sandhini Agarwal,
+Girish Sastry, Amanda Askell, Pamela Mishkin, Jack Clark, Gretchen Krueger, and Ilya Sutskever.
+Learning transferable visual models from natural language supervision. In International Conference
+on Machine Learning (ICML), 2021.
+Alexandre Sablayrolles, Matthijs Douze, Cordelia Schmid, and Hervé Jégou. Spreading vectors for
+similarity search. In International Conference on Learning Representations (ICLR), 2019.
+12
+
+
+L. S. Shapley. A value for n-person games. In Harold William Kuhn and Albert William Tucker
+(eds.), Contributions to the Theory of Games, Volume II, pp. 307–317. Princeton University Press,
+Princeton, 1953.
+Ezra E. Smith, Samantha J. Reznik, Jennifer L. Stewart, and John J. B. Allen. Assessing and
+conceptualizing frontal EEG asymmetry: An updated primer on recording, processing, analyzing,
+and interpreting frontal alpha asymmetry. International Journal of Psychophysiology, 111:98–114,
+2017.
+Mélanie Strauss, Jacobo D. Sitt, Lionel Naccache, and Federico Raimondo. Predicting the loss of
+responsiveness when falling asleep in humans. NeuroImage, 251:119003, 2022.
+Yonglong Tian, Chen Sun, Ben Poole, Dilip Krishnan, Cordelia Schmid, and Phillip Isola. What
+makes for good views for contrastive learning? In Advances in Neural Information Processing
+Systems (NeurIPS), 2020.
+Raphael Vallat and Matthew P Walker. An open-source, high-performance tool for automated sleep
+staging. eLife, 10:e70092, 2021.
+Aaron van den Oord, Oriol Vinyals, and Koray Kavukcuoglu. Neural discrete representation learning.
+In Advances in Neural Information Processing Systems (NeurIPS), 2017.
+Peter D. Welch. The use of fast Fourier transform for the estimation of power spectra: A method
+based on time averaging over short, modified periodograms. IEEE Transactions on Audio and
+Electroacoustics, 15(2):70–73, 1967.
+Weining Weng, Yang Gu, Shuai Guo, Yuan Ma, Zhaohua Yang, Yuchen Liu, and Yiqiang Chen.
+Self-supervised learning for electroencephalogram: A systematic survey. ACM Computing Surveys,
+57(12):1–38, 2025.
+Qinfan Xiao, Ziyun Cui, Chi Zhang, Siqi Chen, Wen Wu, Andrew Thwaites, Alexandra Woolgar,
+Bowen Zhou, and Chao Zhang. BrainOmni: A brain foundation model for unified EEG and MEG
+signals. In Advances in Neural Information Processing Systems (NeurIPS), volume 38, 2025.
+Wei Xiong, Jiangtong Li, Jie Li, Kun Zhu, and Changjun Jiang. EEG-FM-Bench: A comprehensive
+benchmark for the systematic evaluation and diagnostic analyses of EEG foundation models. In
+International Conference on Machine Learning (ICML), volume 306, pp. 140324–140359, 2026.
+Qi Zhang, Tianqi Du, Haotian Huang, Yifei Wang, and Yisen Wang. Look ahead or look around?
+A theoretical comparison between autoregressive and masked pretraining. In International
+Conference on Machine Learning (ICML), volume 235 of Proceedings of Machine Learning Research,
+pp. 58819–58839, 2024.
+13
+
+
+Appendices
+A. Pretraining Hyperparameters
+Stage-1: VQ Tokenizer Training.
+Table 3 lists the hyperparameters for training the vector-
+quantized neural tokenizer. The tokenizer is trained once and frozen before all Stage-2 runs.
+Table 3: Hyperparameters for Stage-1 VQ tokenizer training.
+Hyperparameters
+Values
+Encoder
+Transformer encoder layers
+10
+Attention heads
+4
+Hidden size
+768
+MLP size
+3,072
+Decoder (raw & frequency)
+Transformer decoder layers
+4
+Attention heads
+4
+Hidden size
+768
+Codebook
+Codebook size
+1,024 × 128
+EMA decay
+0.99
+Commitment weight β
+1.0
+Training
+Batch size
+400
+Peak learning rate
+2 × 10−5
+Minimal learning rate
+1 × 10−6
+Learning rate scheduler
+Cosine
+Optimizer
+AdamW
+Adam β
+(0.9, 0.999)
+Weight decay
+1 × 10−4
+Total epochs
+60
+Warmup epochs
+5
+Stage-2: Self-Supervised Pretraining.
+All training runs used NVIDIA H100 GPUs on 4-GPU or
+8-GPU nodes. The Stage-2 models share the same optimizer schedule, data sampling, prepro-
+cessing, tokenizer, and architecture, while the objective varies. Table 4 lists the shared backbone
+configuration and Table 5 the training settings.
+Table 4: Shared Stage-2 backbone configuration. Parameter counts are reported for the trainable
+GPT-2 backbone alone and combined with the frozen Stage-1 VQ encoder.
+L (blocks)
+H (heads)
+D (hidden)
+Backbone
++ VQ encoder
+24
+16
+1,024
+305.7 M
+377.0 M
+SLCL augmentations and readout.
+Each window independently undergoes one augmentation at
+random, applied to the raw EEG before the frozen tokenizer. These augmentations include temporal
+masking of 10–30% of samples within a patch, amplitude scaling by a factor in [0.5, 2], additive
+Gaussian noise, or a time shift of 10–100 samples. Gaussian noise is applied as x′ = x+0.3ϵ, where
+ϵi ∼N(0, (rσx)2) independently, r ∼U(0.2, 0.8), and σx is computed across all elements of the
+input window, pooling channels and time. The model outputs are mean-pooled and ℓ2-normalized.
+The temperature is τ = 0.05 and the KoLeo weight is 10−5, as in Equation 4.
+14
+
+
+Table 5: Hyperparameters for Stage-2 runs.
+Parameter
+Value
+Input channels
+4
+Patch size
+128 samples (1 s)
+Block size (tokens)
+240
+Window length
+60 s
+Meditation windows / sess.
+10
+Sleep windows / sess.
+300
+Total epochs
+50
+Warmup epochs
+3
+LR schedule
+cosine
+Peak learning rate
+6 × 10−4
+Minimum learning rate
+6 × 10−5
+Optimizer
+AdamW, β1=0.9, β2=0.95, weight decay 0.1
+Gradient clip
+1.0
+Batch size
+1,024
+B. EEG Feature Definitions
+This appendix defines the EEG features used for feature erasure (Appendix C).
+Shared spectral estimation.
+For each channel, we estimate the power spectral density using
+Welch’s method with four-second Hann windows, 50% overlap, and mean removal within each
+segment (Welch, 1967). The sampling rate is 128 Hz. We use six frequency bands: δ = [1, 4),
+θ = [4, 8), α = [8, 12), σ = [12, 16), β = [16, 30), and γ = [30, 45] Hz. Band power is calculated
+by trapezoidal integration over the frequency bins within each band.
+Relative band power.
+For each channel and band b, we calculate log10(Pb/ P
+k Pk), where Pb is
+the band power and the denominator sums power across all six bands. Feature erasure uses the
+relative power in the delta, theta, alpha, sigma, and beta bands, together with the logarithm of total
+power over 1–45 Hz, at each of the four channels.
+Spectral exponent and fitted log-power at 10 Hz.
+For each channel, we fit log-power against
+log-frequency over 2–40 Hz using Theil–Sen regression, whose slope is the median of the slopes
+between pairs of observations (Abbaspoor et al., 2026). Writing the fitted spectrum as log10 P(f) =
+a+s log10 f, we define the spectral exponent as −s and fitted log-power at 10 Hz as a+s log10(10).
+The intercept is calculated as a = median(log10 P) −s median(log10 f).
+Alpha-peak frequency and height.
+For each channel, we fit the power spectrum over 2–40 Hz as
+an aperiodic background plus oscillatory peaks (Donoghue et al., 2020). Among peaks with centre
+frequencies within 7–13 Hz, we select the peak with the greatest height above the fitted background.
+Its centre frequency defines alpha-peak frequency, while its height above the background in log-
+power units defines alpha-peak height. Height therefore measures the prominence of the peak
+rather than total alpha-band power. We retain only spectra for which the fitted model explains at
+least 90% of the variance in log power.
+Inter-channel coherence.
+We calculate magnitude-squared coherence between channels x and
+y as |Sxy(f)|2/[Sxx(f)Syy(f)], where Sxy is the cross-spectrum and Sxx and Syy are the power
+spectra (Halliday et al., 1995). Estimation uses the native reference and the same Welch settings
+described above. We average coherence over frequency bins separately within delta [1,4) Hz and
+alpha [8,12) Hz. Each band provides three values: AF7–AF8 coherence, TP9–TP10 coherence,
+and mean coherence across the four frontal–temporal channel pairs. This sensor-space measure
+describes spectral association between channels rather than establishing neural communication
+(Miljevic et al., 2022).
+Alpha asymmetry.
+Using the alpha-band power defined above, we calculate asymmetry as right-
+minus-left natural-log power (Smith et al., 2017; Hashemi et al., 2016), using AF8 and AF7 for
+frontal asymmetry and TP10 and TP9 for temporoparietal asymmetry. Positive values indicate
+15
+
+
+greater right-channel alpha power, while negative values indicate greater left-channel alpha power.
+Each asymmetry measure provides one scalar value per window.
+Relative delta-, alpha-, and beta-power trends.
+These features measure whether relative band
+power increases or decreases across a window, motivated by observations of temporal variation in
+EEG power (Benwell et al., 2019). For each one-second channel patch, we remove its mean and sum
+squared FFT magnitudes within each of the six bands, using a rectangular window. We divide each
+band’s power by the sum across all six bands, apply a logarithmic transform, and average across
+channels at each second. For delta, alpha, and beta separately, Kendall’s tie-corrected τ between
+time and the resulting 60-point series defines the trend (Abbaspoor et al., 2026). Positive values
+indicate an increasing tendency and negative values a decreasing tendency. Each band produces
+one scalar value per window.
+C. Feature Erasure
+Joint erasure.
+For each task, layer, and subset S of the available feature families (Appendix B), we
+fit a single affine LEACE map (Belrose et al., 2023) on the training participants. The map removes
+the linear association between the representation and the features in S with minimal distortion. The
+task readout is fitted once on the intact representation and is not retrained after erasure. For ISV,
+which uses nearest-neighbour retrieval instead of a trained probe, the eraser is fitted on separate
+participants and applied to both query and gallery embeddings. Let P denote the intact score and
+E(S) the score after erasing S, and define w(S) = P −E(S). The Shapley allocation (Shapley,
+1953) of family f among the m available families F is
+ϕf =
+X
+S⊆F\{f}
+|S|! (m −|S| −1)!
+m!
+
+w(S ∪{f}) −w(S)
+
+,
+(5)
+so that the allocations sum to the joint loss P −E(F). Figure 3 stacks the positive allocations.
+Untrained reference.
+The same procedure is applied to the untrained backbone with the matching
+attention mask, with separately fitted readouts and erasers. With Pu and Eu(F) denoting its intact
+and erased scores, the pink region in Figure 3 is E(F) −Eu(F), the difference between trained
+and untrained scores after erasure.
+D. Downstream Datasets
+Consumer-EEG downstream.
+The consumer-EEG datasets use the preprocessing in Section 3.
+Their participants were selected from users excluded from pretraining.
+• Gender. This is a binary classification task distinguishing Male from Female participants. Each
+user contributes one meditation session. The dataset contains 4,188 sessions in total (2,110 Male
+/ 2,078 Female).
+• Age Regression. This is a regression task predicting participant age in the range of 18 to 80
+years. The dataset contains 4,149 sessions with a mean age of 48.2 years and a median of 47.0
+years.
+• Sleep. This is a 5-class classification task over the stages Wake, N1, N2, N3, and REM. Labels
+were assigned by one expert using 30-second epochs following AASM guidelines. The dataset
+contains 355 sessions.
+• Hori. This is a 9-class classification task over the Hori wake-to-sleep transition stages H0 through
+H8 (Strauss et al., 2022). Labels were assigned by one expert scorer using 10-second epochs. The
+dataset contains 85 sessions.
+• Inter-Subject Variability. This is a 662-class nearest neighbour evaluation task. The dataset
+was constructed by selecting 662 subjects from the meditation corpus, each contributing exactly
+5 meditation sessions (3,310 sessions total). It is evaluated via cosine-similarity 1-NN over
+ℓ2-normalized pooled embeddings.
+• Sleep-Onset Trajectory Prediction (SOTP). This is a forecasting task on the public NEMAR
+nm000287 Muse sleep-onset dataset (540 sessions from 203 participants), using channels TP9,
+16
+
+
+AF7, AF8, and TP10. Inputs are scored at five-second intervals up to N2 onset. Each input is the
+60 seconds of EEG ending at time t, filtered causally from the recording start. For band b ∈{θ, α},
+let Lb(e) denote the four-channel mean log10 Welch band power over the 30 seconds ending at
+e. The target is Lb(t + h) −Lb(t) for h ∈{1, 2, 5} minutes. Each future target window starts
+after the input ends. We fit ridge regression on frozen, mean-pooled embeddings with nested
+regularization selection in five participant-grouped folds. All models use the same windows and
+folds. We report mean R2 over the six correlated targets, treating them as one task.
+Mean-pooling produces one embedding per window, with 1,024 dimensions for each pretrained
+backbone and 768 dimensions for VQ-only. Participants are divided into five disjoint folds shared
+across models. In each iteration, one fold is held out for testing, while participants in the remaining
+four folds are split 80/20 into training and validation subsets for regularization selection. Logistic
+regression uses at most 5,000 iterations and C ∈{10−4, 10−3, 10−2, 10−1, 1, 10, 100}. Ridge
+regression uses α ∈{10−2, 10−1, 1, 10, 102, 103, 104}. Regularization is selected using validation
+Cohen’s κ for sleep and Hori, balanced accuracy for gender, and mean absolute error for age. The
+probe is then refitted on all four non-test folds using the selected regularization before evaluation
+on the held-out test fold.
+For ISV, each of the 662 participants contributes five sessions. In each of five evaluation folds, one
+session per participant provides query windows, while the other four provide gallery windows. Each
+query window is assigned the participant label of its nearest gallery window using cosine similarity
+between ℓ2-normalized embeddings, without combining predictions across windows. Every session
+serves once as the query session, and we report mean top-1 accuracy and population standard
+deviation across the five folds.
+TUAB and TUEV.
+TUAB is a binary normal/abnormal EEG classification task, while TUEV classifies
+events as spike and sharp wave, generalized periodic epileptiform discharge, periodic lateralized
+epileptiform discharge, eye movement, artifact, or background. Both retain the dataset-provided
+test partition. The remaining participants are split into training and validation sets at 80/20 for
+TUAB and 90/10 for TUEV, with the same splits used across models and probe seeds.
+Both datasets are converted to an approximate four-channel Muse montage from six source elec-
+trodes (FP1, FP2, F7, F8, T5, T6). With the synthetic frontal reference r = (FP1 + FP2)/2, the
+model inputs are
+xTP9 = T5 −r,
+xAF7 = (FP1 + F7)/2 −r,
+xAF8 = (FP2 + F8)/2 −r,
+xTP10 = T6 −r.
+Each constructed channel is assigned the positional embedding of its corresponding Muse channel
+(TP9, AF7, AF8, or TP10). The source electrodes approximate these locations but do not match them
+exactly. Recordings undergo 0.1–49 Hz bandpass filtering, line-noise notch filtering, and resampling
+to 128 Hz before window extraction. TUAB uses non-overlapping 10 s windows from the start of
+each recording, discarding incomplete tails and assigning the recording label to each window. For
+TUEV, we extract one 5 s window centred on the midpoint of each annotated event.
+We train a single fully connected layer preceded by dropout on frozen, mean-pooled embeddings
+using cross-entropy loss and AdamW. Validation balanced accuracy guides learning-rate scheduling,
+early stopping, and checkpoint selection. We evaluate the selected checkpoint on individual TUAB
+windows or TUEV events and report mean balanced accuracy and population standard deviation
+across ten random seeds using the same data split.
+Bandpower baseline.
+The bandpower baseline in Table 2 uses handcrafted spectral features in
+place of model embeddings. For each of the four channels, the power spectral density is estimated
+with Welch’s method, using four-second Hann segments, 50% overlap, and constant detrending.
+From it we compute 12 features: the log power and the relative power in the δ [0.5, 4), θ [4, 8),
+α [8, 13), β [13, 30), and γ [30, 45) Hz bands, the spectral slope from a least-squares fit of log
+power against log frequency, and the log total power over 0.5–45 Hz. Band powers are computed
+by trapezoidal integration, and relative powers are normalized by the total power. This gives 48
+features per window.
+17
+
+
+E. LoRA Fine-Tuning Protocol
+We fine-tune the three pretrained models using rank-8 LoRA adapters in the attention projections of
+every backbone block, while keeping the Stage-1 tokenizer frozen. Learning rate, adapter dropout,
+and training duration are selected on validation data for each model and task.
+For the consumer-EEG tasks of sleep, Hori, age, gender, and SOTP, we use five participant-disjoint
+folds, holding out one fold for testing in each iteration. For TUAB and TUEV, we repeat fine-
+tuning five times with different random seeds, using the same training, validation, and official test
+partitions in every run. For each pretraining seed, the score is the mean across the five folds or five
+runs. Table 2 reports the mean and population standard deviation of these scores over the three
+pretraining seeds, next to the frozen-probe results.
+F. Compute-Matched Pretraining
+The main comparison trains every objective on the same corpus for the same number of epochs.
+The compute per epoch nevertheless differs because of how each objective is defined. MAE makes
+two backbone passes per window with complementary masks, whereas AR computes all next-token
+predictions in a single causal pass and SLCL processes each window once. MAE therefore uses the
+most backbone compute. To test whether this difference explains the results, we retrain AR and
+SLCL for longer, until all three objectives use the same backbone compute as MAE, approximately
+1.01 × 1020 FLOPs and matched within 0.5% (Table 6).
+Table 6: Frozen probing at matched backbone compute (mean ± standard deviation over five
+evaluation folds, or ten probe seeds for TUAB and TUEV). Lower is better for age, and higher is
+better for all other metrics.
+Task
+AR
+MAE
+SLCL
+Sleep
+0.657 ± 0.017
+0.692 ± 0.008
+0.636 ± 0.015
+Hori
+0.310 ± 0.025
+0.312 ± 0.016
+0.284 ± 0.022
+Age ↓
+8.15 ± 0.22
+7.61 ± 0.13
+8.35 ± 0.16
+Gender
+0.674 ± 0.013
+0.722 ± 0.008
+0.679 ± 0.011
+ISV
+0.180 ± 0.005
+0.305 ± 0.010
+0.538 ± 0.003
+TUAB
+0.764 ± 0.003
+0.780 ± 0.002
+0.771 ± 0.006
+TUEV
+0.479 ± 0.016
+0.537 ± 0.009
+0.402 ± 0.025
+SOTP R2
+0.468 ± 0.024
+0.459 ± 0.023
+0.314 ± 0.020
+MAE has the highest score on six of the seven tasks other than SOTP, SLCL retains its ISV lead,
+and AR has the highest SOTP score. The leading objectives therefore match those of the same
+pretraining runs trained for an equal number of epochs.
+G. Cross-Night Subject Specificity within Sleep Stages
+We test whether representations distinguish participants across nights while the sleep stage is held
+fixed, using the sleep cohort. For each stage, every eligible participant (at least two nights with
+ten windows of that stage) contributes ten randomly sampled windows from each of two nights,
+identical across models. Each final-layer embedding is assigned to its nearest neighbour by cosine
+similarity among the windows of other nights, and a hit occurs when the retrieved window belongs
+to the same participant.
+SLCL achieves the highest hit rate in every stage, approximately 1.5 to 2 times that of MAE and AR
+(Table 7). These results use one pretraining seed and cohorts of 32–43 participants per stage.
+Table 7: Retrieval of the same participant across nights within each sleep stage, using final-layer
+embeddings. Scores are participant-averaged top-1 hit rates, and bold marks the highest score per
+stage.
+Stage
+Participants
+Random chance
+AR
+MAE
+SLCL
+W
+41
+0.0123
+0.079
+0.095
+0.159
+N1
+32
+0.0159
+0.114
+0.130
+0.197
+N2
+43
+0.0118
+0.094
+0.088
+0.173
+N3
+35
+0.0145
+0.179
+0.134
+0.291
+18

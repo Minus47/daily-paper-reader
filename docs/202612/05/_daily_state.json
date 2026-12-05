@@ -1,0 +1,25 @@
+{
+  "date": "20261205",
+  "date_label": "",
+  "generated_at": "2026-12-05 01:16:57 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.04233v1",
+      "route": "202612/05/2612.04233v1-an-empirical-comparison-of-pretraining-objectives-for-eeg-foundation-models",
+      "title": "An Empirical Comparison of Pretraining Objectives for EEG Foundation Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "eeg-emotion"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "受试者级对比预训练学习EEG表征",
+      "first_seen_at": "2026-12-05 01:16:57 UTC",
+      "updated_at": "2026-12-05 01:16:57 UTC"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-05T01:16:35.290907+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 2,
+    "deep_divecandidates": 0,
+    "deep_cap": 7,
+    "deep_selected": 0,
+    "quick_candidates": 1,
+    "quick_skim_target": 12,
+    "quick_selected": 1
+  },
+  "deep_dive": [],
+  "quick_skim": [
+    {
+      "id": "2612.04233v1",
+      "source": "arxiv",
+      "title": "An Empirical Comparison of Pretraining Objectives for EEG Foundation Models",
+      "abstract": "Pretraining objectives are a central design choice for EEG foundation models, yet their effects are difficult to isolate because existing models also differ in data, architecture, and evaluation. We compare masked autoencoding (MAE), autoregressive prediction (AR), and subject-level contrastive learning (SLCL) using a shared tokenizer and backbone pretrained on 50,894 hours of consumer EEG, and evaluate them on eight downstream tasks. The objective shapes both downstream strengths and their distribution across layers. MAE learns the most broadly useful representations, with performance peaking at intermediate layers. AR and SLCL specialize in temporal prediction and subject-specific information, respectively. However, specialization can reduce downstream usefulness: SLCL falls below an untrained network on two tasks. To investigate these differences, we remove linear associations with six classical EEG feature families at every layer. Each task uses a different combination of classical EEG features, which form a shared foundation across objectives in early layers. Pretraining adds task-relevant information beyond their linear contribution: these gains emerge early for SLCL, in the middle layers for MAE, and later for AR. Together, these findings show how pretraining formulations shape the development and retention of task capabilities, supporting the joint selection of objective and layer for each downstream task.",
+      "authors": [
+        "Jiansheng Niu",
+        "Maurice Abou Jaoude",
+        "Aravind Ravi",
+        "Taha Morshedzadeh",
+        "Nicolas Florez Torres",
+        "David Marcel Baum",
+        "Christopher Aimone"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG"
+      ],
+      "published": "2026-12-02 17:48:06+00:00",
+      "link": "https://arxiv.org/pdf/2612.04233v1",
+      "tags": [
+        "keyword:bci-emotion",
+        "keyword:eeg-emotion",
+        "query:bci-emotion",
+        "query:eeg-emotion"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "subject-level contrastive pretraining for EEG representations",
+      "llm_evidence_cn": "受试者级对比预训练学习EEG表征",
+      "llm_evidence": "受试者级对比预训练学习EEG表征",
+      "canonical_evidence": "受试者级对比预训练学习EEG表征",
+      "llm_tldr_en": "Compares masked autoencoding, autoregressive prediction and subject-level contrastive learning as pretraining objectives for EEG foundation models on 50,894 hours of consumer EEG across eight downstream tasks, showing the objective shapes layer-wise usefulness of representations.",
+      "llm_tldr_cn": "该文针对EEG基础模型预训练目标难以单独比较的问题，在统一分词器与骨干网络上预训练5万余小时消费级脑电，系统对比掩码自编码、自回归预测与受试者级对比学习三种目标，并在八个下游任务上评测。结果显示掩码自编码所得表征最通用且在中层达到峰值，自回归与对比学习分别偏向时间预测和受试者特异信息。研究揭示了预训练目标对下游优势及其层级分布的塑造作用，为EEG表征学习与跨受试者泛化提供了选择依据。",
+      "llm_tldr": "该文针对EEG基础模型预训练目标难以单独比较的问题，在统一分词器与骨干网络上预训练5万余小时消费级脑电，系统对比掩码自编码、自回归预测与受试者级对比学习三种目标，并在八个下游任务上评测。结果显示掩码自编码所得表征最通用且在中层达到峰值，自回归与对比学习分别偏向时间预测和受试者特异信息。研究揭示了预训练目标对下游优势及其层级分布的塑造作用，为EEG表征学习与跨受试者泛化提供了选择依据。",
+      "llm_tags": [
+        "query:eeg-emotion"
+      ],
+      "matched_query_tag": "query:eeg-emotion",
+      "matched_query_text": "generalizing EEG emotion recognition models across different subjects",
+      "matched_requirement_id": "req-12",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}
