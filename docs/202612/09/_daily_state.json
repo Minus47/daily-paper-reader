@@ -1,0 +1,25 @@
+{
+  "date": "20261209",
+  "date_label": "",
+  "generated_at": "2026-12-09 01:23:03 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.09349v1",
+      "route": "202612/09/2612.09349v1-learning-transferable-channels-for-exact-budget-domain-generalization-in-cross-subject-eeg-emotion-recognition",
+      "title": "Learning Transferable Channels for Exact-Budget Domain Generalization in Cross-Subject EEG Emotion Recognition",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "eeg-emotion"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "通过通道学习实现跨被试脑电情感识别的域泛化",
+      "first_seen_at": "2026-12-09 01:23:03 UTC",
+      "updated_at": "2026-12-09 01:23:03 UTC"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "label": "2026-12-09",
+  "date": "2026-12-09",
+  "generated_at": "2026-12-09T01:23:05",
+  "count": 1,
+  "papers": [
+    {
+      "paper_id": "202612/09/2612.09349v1-learning-transferable-channels-for-exact-budget-domain-generalization-in-cross-subject-eeg-emotion-recognition",
+      "section": "deep",
+      "title_en": "Learning Transferable Channels for Exact-Budget Domain Generalization in Cross-Subject EEG Emotion Recognition",
+      "authors": "Qiang Wang, Liying Yang, Jiayun Song",
+      "date": "2026-12-06",
+      "pdf": "https://arxiv.org/pdf/2612.09349v1",
+      "score": "9.0",
+      "evidence": "通过通道学习实现跨被试脑电情感识别的域泛化",
+      "tldr": "跨被试EEG情绪识别中，现有域泛化方法常保留全通道输入，易含冗余或个体特异信号且采集成本高。TACL-DG通过源到源元迁移任务与直通估计器学习硬Top-K通道掩码，并用Pareto梯度聚合协调多源优化。三个基准数据集上仅用12个固定通道即取得有竞争力性能，62通道数据上FLOPs约降56%。该方法实现精确通道预算的跨被试域泛化，并降低采集与计算成本。",
+      "tags": "query:eeg-emotion",
+      "abstract_en": "Cross-subject electroencephalography (EEG) emotion recognition aims to generalize models trained on source subjects to unseen target subjects without target-domain calibration. Existing domain generalization methods address inter-subject shifts through representation learning while retaining full-channel inputs, which may preserve redundant or subject-specific signals and increase acquisition costs. To address these limitations, we propose TACL-DG, a transferability-aware channel learning framework that learns a fixed subset of $K$ channels from source data to achieve exact-budget domain generalization. Specifically, TACL-DG constructs source-to-source meta-transfer tasks in which the predictor is adapted on one source subject and evaluated on the remaining subjects, thereby learning channel utility based on cross-subject transferability. To enforce an exact channel budget, a straight-through estimator enables end-to-end optimization of a discrete hard Top-$K$ mask, allowing channel transferability to be evaluated under the resulting $K$-channel input structure. Furthermore, we introduce a Pareto gradient aggregation strategy to coordinate the transfer optimization directions induced by diverse source subjects. Once trained, the learned channel subset is used to prune the input space and corresponding model parameters, yielding a sparse predictor without target subject adaptation. Experiments on three benchmark EEG datasets demonstrate that TACL-DG achieves competitive performance using only 12 fixed channels, substantially reducing EEG acquisition requirements while lowering FLOPs by approximately 56\\% on 62-channel datasets.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "errors": []
+}

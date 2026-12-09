@@ -1,0 +1,57 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-09T01:22:17.510343+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 2,
+    "deep_divecandidates": 1,
+    "deep_cap": 7,
+    "deep_selected": 1,
+    "quick_candidates": 0,
+    "quick_skim_target": 12,
+    "quick_selected": 0
+  },
+  "deep_dive": [
+    {
+      "id": "2612.09349v1",
+      "source": "arxiv",
+      "title": "Learning Transferable Channels for Exact-Budget Domain Generalization in Cross-Subject EEG Emotion Recognition",
+      "abstract": "Cross-subject electroencephalography (EEG) emotion recognition aims to generalize models trained on source subjects to unseen target subjects without target-domain calibration. Existing domain generalization methods address inter-subject shifts through representation learning while retaining full-channel inputs, which may preserve redundant or subject-specific signals and increase acquisition costs. To address these limitations, we propose TACL-DG, a transferability-aware channel learning framework that learns a fixed subset of $K$ channels from source data to achieve exact-budget domain generalization. Specifically, TACL-DG constructs source-to-source meta-transfer tasks in which the predictor is adapted on one source subject and evaluated on the remaining subjects, thereby learning channel utility based on cross-subject transferability. To enforce an exact channel budget, a straight-through estimator enables end-to-end optimization of a discrete hard Top-$K$ mask, allowing channel transferability to be evaluated under the resulting $K$-channel input structure. Furthermore, we introduce a Pareto gradient aggregation strategy to coordinate the transfer optimization directions induced by diverse source subjects. Once trained, the learned channel subset is used to prune the input space and corresponding model parameters, yielding a sparse predictor without target subject adaptation. Experiments on three benchmark EEG datasets demonstrate that TACL-DG achieves competitive performance using only 12 fixed channels, substantially reducing EEG acquisition requirements while lowering FLOPs by approximately 56\\% on 62-channel datasets.",
+      "authors": [
+        "Qiang Wang",
+        "Liying Yang",
+        "Jiayun Song"
+      ],
+      "primary_category": "cs.HC",
+      "categories": [
+        "cs.HC",
+        "cs.AI",
+        "cs.LG"
+      ],
+      "published": "2026-12-06 03:18:13+00:00",
+      "link": "https://arxiv.org/pdf/2612.09349v1",
+      "tags": [
+        "keyword:bci-emotion",
+        "keyword:eeg-emotion",
+        "query:bci-emotion",
+        "query:eeg-emotion"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "cross-subject EEG emotion recognition domain generalization via channel learning",
+      "llm_evidence_cn": "通过通道学习实现跨被试脑电情感识别的域泛化",
+      "llm_evidence": "通过通道学习实现跨被试脑电情感识别的域泛化",
+      "canonical_evidence": "通过通道学习实现跨被试脑电情感识别的域泛化",
+      "llm_tldr_en": "Cross-subject EEG emotion recognition needs generalization to unseen subjects, but full-channel domain generalization retains redundant or subject-specific signals and raises acquisition cost; TACL-DG learns a fixed K-channel subset via source-to-source meta-transfer for exact-budget generalization.",
+      "llm_tldr_cn": "跨被试脑电情感识别需将模型泛化到未见被试且无需目标校准，而现有域泛化方法保留全部通道，易保留冗余或被试特异信号并增加采集成本。论文提出TACL-DG可迁移性感知通道学习框架，通过构建源到源元迁移任务，从源数据学习固定的K个通道子集以实现精确预算域泛化。该工作将通道选择与域泛化结合，在降低采集成本的同时提升跨被试泛化能力，直接服务于可泛化的脑电情感解码。",
+      "llm_tldr": "跨被试脑电情感识别需将模型泛化到未见被试且无需目标校准，而现有域泛化方法保留全部通道，易保留冗余或被试特异信号并增加采集成本。论文提出TACL-DG可迁移性感知通道学习框架，通过构建源到源元迁移任务，从源数据学习固定的K个通道子集以实现精确预算域泛化。该工作将通道选择与域泛化结合，在降低采集成本的同时提升跨被试泛化能力，直接服务于可泛化的脑电情感解码。",
+      "llm_tags": [
+        "query:eeg-emotion"
+      ],
+      "matched_query_tag": "query:eeg-emotion",
+      "matched_query_text": "generalizing EEG emotion recognition models across different subjects",
+      "matched_requirement_id": "req-12",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": []
+}
