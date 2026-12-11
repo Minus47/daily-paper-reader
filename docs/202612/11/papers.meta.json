@@ -1,0 +1,54 @@
+{
+  "label": "2026-12-11",
+  "date": "2026-12-11",
+  "generated_at": "2026-12-11T01:25:41",
+  "count": 3,
+  "papers": [
+    {
+      "paper_id": "202612/11/2612.14667v1-enhancing-multimodal-emotion-recognition-with-swin-transformers-and-dynamic-weighted-gating-for-federated-learning-on-edge-devices",
+      "section": "quick",
+      "title_en": "Enhancing Multimodal Emotion Recognition with Swin Transformers and Dynamic Weighted Gating for Federated Learning on Edge Devices",
+      "authors": "Xuan-Phuc Phan-Nguyen, Khoi Tran-Minh, Nga Ly-Tu",
+      "date": "2026-12-09",
+      "pdf": "https://arxiv.org/pdf/2612.14667v1",
+      "score": "7.0",
+      "evidence": "使用EEG-音视频数据集进行多模态情感识别",
+      "tldr": "针对多模态情感识别在边缘端部署与联邦学习中的特征融合和异构数据难题，提出SWIN-DWG深度流水线，用Swin Transformer编码器交替进行交叉注意力与自注意力。在EEG-AudioVideo数据集上平均准确率达79.24%，较近期流程提升8.38%。进一步给出面向EAV的非IID划分准则与FedSAP框架，并在四类NVIDIA边缘设备验证个性化与缺失模态场景。",
+      "tags": "query:eeg-emotion",
+      "abstract_en": "In this paper, we present a deep learning pipeline for multimodal emotion recognition that utilizes Swin Transformers and Dynamic Weighted Gating (SWIN-DWG), where the encoder's mechanism is designed sequentially to alternate between cross-attention and self-attention, thereby enhancing the ability to learn multimodal features from the EEG-AudioVideo (EAV) dataset and achieving a mean accuracy of 79.24%, which represents an 8.38% improvement over a recent pipeline. Next, we propose a non-independent and identically distributed (non-IID) multimodal data partitioning criteria, specifically for the EAV dataset. In addition, with our FedSAP framework of three methods, including FedAvg, FedBN, and FedPer, we illustrate metric improvements compared to the traditional federated learning framework in terms of multimodal learning through two simulation scenarios. Finally, another two deployment cases were conducted on four different NVIDIA edge devices to test the learning capabilities with both personalization and missing modality.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "paper_id": "202612/11/2612.12559v1-quantifying-neurophysiological-interpretations-of-decoding-models-for-eeg-based-brain-computer-interfaces",
+      "section": "quick",
+      "title_en": "Quantifying Neurophysiological Interpretations of Decoding Models for EEG-Based Brain-Computer Interfaces",
+      "authors": "Param Rajpura, Yogesh Kumar Meena",
+      "date": "2026-12-08",
+      "pdf": "https://arxiv.org/pdf/2612.12559v1",
+      "score": "6.0",
+      "evidence": "定量检验EEG解码器是否依赖脑区、频带、时间窗的神经生理先验",
+      "tldr": "EEG解码器常靠归因图验证是否依赖预期脑区，但这种验证只是视觉比较，无法区分解码器用的是目标生理机制还是相邻信号或数据与架构中的结构。作者提出NIFE框架，量化检验解码器是否依赖预先声明的脑区、频带或时间窗这一神经生理先验。在SSVEP、P300、运动想象三类范式与EEGNet、ATCNet、EEG-Conformer上测试：SSVEP先验全部成立，错误指定的P300先验在所有解码器上均未通过归因与依赖性检验。",
+      "tags": "query:bci-emotion",
+      "abstract_en": "Attribution maps are widely used to verify whether deep-learning EEG decoders rely on expected brain regions, but this verification remains visual. Visual comparison cannot distinguish whether a decoder uses the intended physiological mechanism, an adjacent signal, or structure in the data and architecture. This study makes the verification quantitative and falsifiable. We propose the Neurophysiological Interpretability Framework for EEG-Decoders (NIFE), which quantifies whether an EEG decoder relies on a neurophysiological prior, a brain region with a frequency band or time window stated in advance. NIFE checks that recordings carry class information in that brain region, scores the decoder's attribution there against the raw input, an untrained network and a signal-matched reference, and tests whether the decoder's accuracy depends on the brain region. We evaluate NIFE on deep learning architectures (EEGNet, ATCNet, and EEG-Conformer) across three BCI paradigms: SSVEP, P300, and motor imagery (MI). The SSVEP prior held on every test. A P300 prior whose brain region is known to be misspecified failed both the attribution and dependence tests for every decoder. An MI prior misspecified in sign was flagged before training. On SSVEP, the decoder whose attribution was most concentrated on the expected brain region depended on that region least specifically. Neurophysiological grounding cannot be established from accuracy or attribution alone. Validating or comparing decoders requires attribution and dependence tests together, against references from the data and the architecture. NIFE quantifies physiological grounding, which can inform the transparency expected of EEG-based medical devices.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "paper_id": "202612/11/2612.12572v1-from-generalization-to-adaptation-rolling-origin-subject-specific-continual-learning-for-eeg-foundation-models",
+      "section": "quick",
+      "title_en": "From Generalization to Adaptation: Rolling-Origin Subject-Specific Continual Learning for EEG Foundation Models",
+      "authors": "Baijia Yu, Kanglei Zhou, Dongyang Li, Liyuan Wang",
+      "date": "2026-12-08",
+      "pdf": "https://arxiv.org/pdf/2612.12572v1",
+      "score": "6.0",
+      "evidence": "研究EEG基础模型的跨被试泛化与被试内持续适配",
+      "tldr": "现有EEG基础模型多关注跨被试泛化或静态被试内评估，难以持续适应同一用户随时间漂移的信号。本文从持续学习视角研究多区块被试内适应，提出保持时间顺序的滚动起点基准，并设计ROSA框架，融合上下文低秩适配器、无任务路由与无原始EEG的头部巩固。在BCI2a、ISRUC、HMC上，ROSA均优于代表性持续学习基线，相对提升至少4.88%、2.67%、1.68%。该工作凸显长期个性化EEG基础模型的持续被试内适应潜力。",
+      "tags": "query:eeg-emotion",
+      "abstract_en": "Electroencephalography (EEG) foundation models have shown promising transferability across downstream decoding tasks, yet most studies focus on cross-subject generalization or static within-subject evaluation. In practice, EEG systems are often used repeatedly by the same individual, requiring sustained adaptation to temporally evolving subject-specific signals. In this work, we study multi-block within-subject EEG adaptation from a continual learning perspective. We show that preserving chronological structure is essential, as temporal disruption changes the causal evaluation structure and can overestimate practical adaptation performance. To this end, we introduce a rolling-origin benchmark for continual within-subject EEG adaptation, which preserves temporal structure and enables reproducible evaluation of fixed-label EEG decoding under within-subject temporal drift. We further propose Rolling-Origin Subject-specific Adaptation (ROSA), a continual adaptation framework for pretrained EEG encoders. ROSA combines context-specific low-rank adapters for plastic updates, a lightweight router for task-free context selection, and raw-EEG-free head consolidation for stability across blocks. Experiments on three datasets show that ROSA consistently outperforms representative CL baselines, achieving relative gains of at least 4.88%, 2.67%, and 1.68% on BCI2a, ISRUC, and HMC, respectively. These results highlight the potential of continual within-subject adaptation for long-term personalized EEG foundation models.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "errors": []
+}

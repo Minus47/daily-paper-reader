@@ -1,0 +1,1203 @@
+Title: From Generalization to Adaptation: Rolling-Origin Subject-Specific Continual Learning for EEG Foundation Models
+
+URL Source: https://arxiv.org/pdf/2612.12572v1
+
+Published Time: Wed, 09 Dec 2026 02:22:38 GMT
+
+Number of Pages: 23
+
+Markdown Content:
+# From Generalization to Adaptation: Rolling-Origin Subject-Specific Continual Learning for EEG Foundation Models 
+
+Baijia Yu 1,2, ∗ Kanglei Zhou 1, ∗ Dongyang Li 1 Liyuan Wang 1, † 
+
+> 1
+
+Tsinghua University 2 University of Electronic Science and Technology of China 
+
+> ∗
+
+These authors contributed equally. †Corresponding author: liyuanwang@tsinghua.edu.cn .
+
+Abstract 
+
+Electroencephalography (EEG) foundation mod-els have shown promising transferability across downstream decoding tasks, yet most studies focus on cross-subject generalization or static within-subject evaluation. In practice, EEG sys-tems are often used repeatedly by the same in-dividual, requiring sustained adaptation to tem-porally evolving subject-specific signals. In this work, we study multi-block within-subject EEG adaptation from a continual learning perspec-tive. We show that preserving chronological struc-ture is essential, as temporal disruption changes the causal evaluation structure and can over-estimate practical adaptation performance. To this end, we introduce a rolling-origin bench-mark for continual within-subject EEG adaptation, which preserves temporal structure and enables reproducible evaluation of fixed-label EEG de-coding under within-subject temporal drift. We further propose Rolling-Origin Subject-specific 
+
+Adaptation ( ROSA ), a continual adaptation frame-work for pretrained EEG encoders. ROSA com-bines context-specific low-rank adapters for plas-tic updates, a lightweight router for task-free con-text selection, and raw-EEG-free head consoli-dation for stability across blocks. Experiments on three datasets show that ROSA consistently outperforms representative CL baselines, achiev-ing relative gains of at least 4.88%, 2.67%, and 1.68% on BCI2a, ISRUC, and HMC, respectively. These results highlight the potential of continual within-subject adaptation for long-term personal-ized EEG foundation models. 
+
+1. Introduction 
+
+Electroencephalography (EEG) has become a core modality for brain-computer interfaces (BCIs), neurorehabilitation, 
+
+Preprint. December 9, 2026. 
+
+and cognitive monitoring, owing to its non-invasive nature and high temporal resolution. Recent advances in EEG foundation models have substantially improved EEG de-coding by learning transferable representations (Yang et al., 2023; Jiang et al., 2024). Despite this progress, prevailing evaluation protocols still emphasize cross-subject general-ization (see Fig. 1(a)) or static within-subject evaluation (see Fig. 1(b)), which only partially reflects practical de-ployment: an EEG system is often used repeatedly by the same individual over an extended period rather than applied once as a population-level model. Therefore, the model must not only inherit broadly transferable EEG representa-tions, but also refine them as user-specific data accumulate over time. Meanwhile, repeated recalibration imposes a sub-stantial burden on long-term BCI users, and within-subject EEG distributions may drift due to electrode repositioning, fatigue, cognitive-state fluctuations, and other physiological or environmental variations (Shenoy et al., 2006; Li et al., 2010; Lotte et al., 2018; Giles et al., 2022). These properties make long-term personalized EEG deployment fundamen-tally different from the static evaluation settings that still dominate current EEG benchmarks. Continual learning (CL) offers a natural framework for sequential adaptation, yet current setups for EEG remain largely oriented toward cross-subject generalization. For example, the recent BrainUICL (Zhou et al., 2025) treats newly arriving subjects as CL tasks and aims to generalize to unseen subjects. In contrast, we focus on continual adapta-tion along the timeline of a specific target user: whether an EEG foundation model can improve as user-specific data accumulate over time. This subject-specific setting is more aligned with long-term personalized EEG systems and can exploit individual structure that may be diluted in population-level transfer. More broadly, recent surveys on CL for physiological signals have highlighted the need for realistic benchmarks that reflect long-term monitoring and adaptation beyond zero-shot generalization (Li et al., 2024). However, existing formulations rarely examine how performance evolves under repeated within-subject updates, leaving raw-EEG-free CL under within-subject temporal drift largely under-explored in EEG-oriented tasks. 1arXiv:2612.12572v1 [cs.LG] 8 Dec 2026 From Generalization to Adaptation (a) Cross-subject generalization             
+
+> Train on multiple subjects Test on unseen subject
+> (b) Within-subject adaptation
+> Train on static split Test on static split
+> (c) Continual within-subject adaptation (Ours)
+> Subject shift
+> 𝐀 0𝐀 1𝐀 2𝐀 3𝐀 4⋯𝐀 𝐀 𝐀 𝐀+1 𝐀 𝐀+2 𝐀 𝐀+3
+> ⋯⋯⋯⋯⋯
+> Window 1
+> Window 2
+> Window 𝐀
+> ⋯
+> Warm-up block Evaluation block Adaptation block
+> Continuously learn in each rolling-origin window
+> Offline
+
+Figure 1. Setting comparison. (a) Cross-subject generalization trains on multiple source subjects and evaluates on an unseen target subject, mainly testing robustness to subject shift. (b) Static within-subject adaptation updates the model on a fixed prefix of a target subject and evaluates on a held-out static split. (c) Our continual within-subject adaptation follows a rolling-origin protocol, where the model is updated on past blocks and evaluated on the next future block, better reflecting personalized EEG deployment. 
+
+To address this gap, we study continual within-subject EEG adaptation (see Fig. 1(c)), where learning proceeds over a non-stationary EEG stream from the same user rather than a sequence of fully independent tasks or sub-jects (De Lange et al., 2022; van de Ven et al., 2022). A key observation is that temporal order is a significant challenge in subject-specific adaptation: compared with randomly shuffled sample distributions, preserving this inherent prop-erty leads to a noticeable performance drop. Meanwhile, many EEG decoding problems retain a fixed label space while the input distribution evolves over time. We there-fore formulate a rolling-origin within-subject benchmark ,in which chronologically ordered EEG segments serve as sequential evaluation contexts with shared labels and drift-ing input distributions. These contexts are not assumed to be intrinsic task identities, but provide controlled evalua-tion units that preserve temporal structure and approximate within-subject non-stationarity in a reproducible manner. Under this protocol, the model is incrementally updated on past EEG segments and evaluated on the immediately subsequent unseen segment, with the evaluation origin pro-gressively advanced along the subject timeline. This design respects the temporally evolving nature of single-subject EEG signals, avoids reliance on deployment-time identi-ties, and remains aligned with fixed-label EEG decoding problems such as motor imagery recognition and sleep stag-ing (Roy et al., 2019; Craik et al., 2019). Building on this setting, we propose Rolling-Origin Subject-specific Adaptation ( ROSA ), a CL framework for pretrained EEG foundation models under multi-block within-subject drift. ROSA is designed to balance plasticity, stability, and task-free inference without storing raw EEG segments. For flexible adaptation, ROSA assigns each temporal con-text a dedicated low-rank adapter slot within selected at-tention layers of a frozen pretrained backbone, enabling lightweight context-specific updates while preserving shared EEG representations. For task-free inference, ROSA per-forms distribution-guided soft routing in a frozen reference space to select relevant temporal contexts without requir-ing test-time block identities. For stability, ROSA stores compact per-context class statistics to regularize histori-cal feature structure and consolidate the output head using synthetic representations sampled from stored distribution statistics. Together, these components enable ROSA to adapt to newly observed temporal regimes while maintain-ing stability across all earlier contexts. Extensive experiments across multiple EEG datasets demon-strate that ROSA achieves consistently strong perfor-mance under multi-block continual within-subject adapta-tion. ROSA consistently outperforms representative causal CL baselines, with relative improvements of at least 4.88%, 2.67%, and 1.68% on BCI2a, ISRUC, and HMC, respec-tively, highlighting the benefit of combining subject-specific adaptation with temporally structured learning. These re-sults suggest that EEG foundation models should be evalu-ated not only for cross-subject generalization, but also for continual user-specific adaptation over time. Our contributions are threefold. First, we introduce a rolling-origin benchmark for continual within-subject EEG adapta-tion, which preserves the chronological structure of single-subject EEG streams under fixed-label temporal drift. Sec-ond, we propose a CL framework for pretrained EEG back-bones that retains block-specific snapshots, consolidates a shared head without raw EEG, and retrieves the snapshots without block identity. Third, ROSA consistently outper-forms representative causal CL baselines in all nine settings. 
+
+2. Related Work 
+
+EEG Foundation Models and Subject Adaptation. Re-cent years have witnessed growing interest in large-scale pre-training for EEG signals, where models are trained on broad corpora to learn transferable representations across datasets, subjects, and recording setups (Yang et al., 2023; Jiang et al., 2024; El Ouahidi et al., 2025). In parallel, EEG research has long studied adaptive BCI classifiers, covariate-shift correc-tion, stationary representations, transfer learning, and cross-session alignment, and robust neural-semantic alignment to mitigate subject- and session-level non-stationarity (Shenoy et al., 2006; Li et al., 2010; Samek et al., 2012; Jayaram et al., 2016; He & Wu, 2020; Lotte et al., 2018; Giles et al., 2022; Zhou et al., 2026). More recently, parameter-efficient fine-tuning (PEFT) strategies (Hu et al., 2022) have also been explored to adapt pretrained backbones to downstream decoding tasks. However, these adaptation paradigms are 2From Generalization to Adaptation Temporal stream: Random split: M1 M2 M3 M4 M5 R3 R1 R5 R2 R4          
+
+> 0.40 0.48 0.56 0.64 0.72 0.80 Balanced accuracy
+> (a) ISRUC · tb6
+> 0.58 0.71 0.59 0.71 0.57 0.72 0.62 0.73
+> (b) ISRUC · tb8
+> 0.53 0.67 0.55 0.70 0.54 0.67 0.60 0.72
+> (c) ISRUC · tb10
+> 0.47 0.67 0.48 0.69 0.48 0.67 0.58 0.72
+> Seq Keep Inf ROSA 0.40 0.48 0.56 0.64 0.72 0.80 Balanced accuracy
+> (d) HMC · tb6
+> 0.53 0.70 0.54 0.70 0.54 0.71 0.59 0.73
+> Seq Keep Inf ROSA
+> (e) HMC · tb8
+> 0.50 0.67 0.52 0.70 0.50 0.68 0.58 0.72
+> Seq Keep Inf ROSA
+> (f) HMC · tb10
+> 0.47 0.66 0.51 0.68 0.49 0.66 0.56 0.72
+
+Figure 2. Temporal disruption overestimates adaptation perfor-mance. Chronological and randomized within-subject partitions are compared using the same subjects and the same number of temporal blocks. Randomization shuffles samples before block construction, allowing later-timeline data to enter the training pre-fix and thereby altering the causal structure. The higher random-ized accuracy indicates that temporal disruption can overestimate practical adaptation performance, while the lower chronological accuracy reveals the limitations of simple pretrained adaptation under within-subject temporal EEG drift. 
+
+predominantly one-shot or offline : they typically assume that target-domain data are available as a fixed adaptation set, rather than arriving sequentially along the timeline of a specific user. Thus, they do not directly address repeated within-subject adaptation, where the model must update repeatedly under temporally evolved EEG data. 
+
+Continual Learning (CL). CL studies how models can be updated sequentially under distribution shift while mit-igating catastrophic forgetting (De Lange et al., 2022; van de Ven et al., 2022). Representative methods include regularization-based (Kirkpatrick et al., 2017; Aljundi et al., 2018), replay-based (Buzzega et al., 2020; Rebuffi et al., 2017), and architecture-based (Rusu et al., 2016; Serra et al., 2018) ones. In the era of pretrained foundation models, these ideas have been combined with PEFT by constructing task-specific prompts, adapters, or LoRA modules while keeping the backbone largely frozen (Wang et al., 2022; 2023a; Wu et al., 2025). However, existing CL methods are usually developed for generic visual or language bench-marks with explicit task splits, task identities, or replay data, whereas long-term EEG deployment involves fixed-label decoding, within-subject temporal drift, and practical con-straints on storing raw physiological data. These modality-and deployment-specific constraints make it necessary to rethink both the benchmark evaluation and adaptation mech-anism for pretrained EEG models. Our work addresses this gap by introducing a rolling-origin benchmark and a raw-EEG-free CL framework tailored to personalized de-ployment of EEG foundation models. 
+
+3. Continual Within-Subject EEG Adaptation 
+
+Static Evaluation Mismatch. Pretrained EEG adaptation is commonly evaluated with a static target-user set collected before testing (Wang et al., 2025). While this protocol is useful for measuring target-domain transfer, it does not capture how user-specific data become available in long-term personalized deployment. In practice, recordings from the same user arrive sequentially over time, so the model must adapt causally from past observations to future signals rather than benefit from a temporally mixed target-user set. 
+
+Continual Within-Subject Adaptation. For a target sub-ject s, we denote the chronologically ordered EEG stream as D(s) = {(xi, y i, t i)}Ns
+
+> i=1
+
+, where xi is an EEG segment, 
+
+yi ∈ Y (s) is its label, and ti denotes its position on the subject timeline. Unlike conventional CL (De Lange et al., 2022), which mainly models class- or task-level shifts, EEG continual adaptation also involves non-semantic physiologi-cal drift, where the same labels may correspond to gradually changing subject-specific signal distributions. Existing EEG CL settings (Zhou et al., 2025) often define sequential tasks by different subjects or sessions, which supports population-level transfer but does not fully reflect long-term person-alized deployment. We instead fix the target subject and label space to study how a model accumulates user-specific knowledge while tracking temporal drift. 
+
+Rolling-Origin Protocol. To turn this practical deploy-ment scenario into a reproducible benchmark, we parti-tion each subject timeline into B chronologically ordered temporal blocks M(s)1 , M(s)2 , . . . , M(s) 
+
+> B
+
+, where B controls the temporal granularity and each block is a contiguous window of EEG segments. For history length L, ori-gin o ∈ {1, . . . , B − L − 1} uses W(s) 
+
+> o
+
+= M(s) 
+
+> o
+
+for warm-up, H(s) 
+
+> o
+
+= {M (s)
+
+> o+1
+
+, . . . , M(s)
+
+> o+L
+
+} for adaptation, and 
+
+F(s) 
+
+> o
+
+= M(s) 
+
+> o+L+1
+
+for evaluation. The model is reinitialized at each origin, and the complete window advances by one block to form multiple independent causal runs. 
+
+Impact of Temporal Disruption. We first examine the effect of disrupting temporal order in within-subject EEG adaptation. Fig. 2 compares chronological streams with randomized within-subject partitions on ISRUC and HMC. Randomized partitions lead to substantially higher balanced accuracy for the same baselines, but the gain arises from a changed causal structure: after shuffling, later record-ings may enter the training prefix and provide information unavailable in real deployment. Therefore, randomization does not merely simplify the split; it changes the adaptation problem and can overestimate practical performance. 
+
+Limitations under Chronological Drift. When chrono-logical order is preserved, simple pretrained adaptation pipelines, such as Head-Only and SeqLoRA, show clear performance degradation in Fig. 2. This suggests that the difficulty is not merely limited adaptation capacity, but the sequential nature of within-subject EEG drift. Effective adaptation in this setting requires a learner to remain respon-sive to newly observed temporal regimes, preserve accu-3From Generalization to Adaptation Adaptive statistics for consolidation              
+
+> (𝐀 𝐀,𝐀 , 𝐀 𝐀,𝐀 )
+> 𝐀 𝐀 𝐀
+> Target user Frozon encoder
+> 𝐀 𝐀
+> Adaptive encoder
+> 𝐀 𝐀+∆ 𝐀
+> LoRA slot Warm init: ∆past →∆𝐀
+> 𝐀 𝐀 𝐀
+> ℎ𝐀 𝐀
+> 𝐀 𝐀 𝐀
+> Head
+> Output Reference Statistics for routing
+> (𝐀 𝐀,𝐀 ref , 𝐀 𝐀,𝐀 ref )𝐀 𝐀 𝐀
+> Output
+> 𝐀 𝐀 𝐀 𝐀 𝐀 𝐀 𝐀 𝐀 𝐀 𝐀
+> Frozen state
+> Tuning state
+> 𝐀 𝐀 𝐀 EMA head
+> 𝐀 𝐀 Online head
+> Input
+> ℎ𝐀 𝐀
+> Routed encoder
+> 𝐀 𝐀+∆ 𝐀
+> LoRA slots
+> 𝐀 Output
+> 𝐀 𝐀 𝐀 𝐀 𝐀
+> ℎ𝐀
+> 𝐀
+> Router Input
+> Training Phase Inference Phase Plasticity Raw-EEG-free consolidation Task-free inference acb
+> 𝐀 𝐀
+> Continual within-subject EEG adaptation ROSA objective decomposition :
+> Top-𝐀 activated slots Head
+
+Figure 3. Overall framework. ROSA decomposes continual within-subject EEG adaptation into (a) plastic block-wise adapta-tion, (b) raw-EEG-free consolidation, and (c) task-free inference. The frozen reference path stores routing statistics, while the adap-tive LoRA path models temporal drift and stores compact statistics for head consolidation. At inference, reference statistics route each sample to the LoRA slots of relevant contexts for prediction. 
+
+mulated subject-specific knowledge, and make predictions without relying on explicit context identities. 
+
+4. Our Method 
+
+Motivated by the above analysis, we propose Rolling-Origin 
+
+Subject-specific Adaptation ( ROSA ), an innovative frame-work for continual within-subject EEG adaptation. 
+
+4.1. Design Rationale and Overview Challenges. Continual within-subject EEG adaptation must handle three coupled difficulties: user-specific distributions keep drifting, raw EEG replay is undesirable due to privacy and deployment constraints, and the relevant temporal con-text is unknown at test time. The learner therefore needs to adapt to new regimes while preserving accumulated knowl-edge and selecting which historical knowledge to use. 
+
+Core Insight. ROSA addresses this by decoupling context identification from adaptive prediction. Frozen pretrained representations provide a stable space for locating rele-vant temporal regimes, while lightweight context-specific adapters model the evolving subject-specific distributions. 
+
+Framework Overview. Fig. 3 illustrates the overall frame-work of ROSA. Following the rolling-origin protocol, ROSA processes chronological training blocks from a fixed target subject. For block b, let Dtr  
+
+> b
+
+= {(xbi , y bi )}nb
+
+> i=1
+
+, where b
+
+indexes the temporal block and i indexes samples within it. ROSA proceeds in three steps. First, it adapts to the current block by optimizing Ladapt (see Eq. (1)) with adap-tive features hbi = fθ+∆ b (xbi ). Second, it estimates com-pact adaptive-space statistics from {(hbi , y bi )}nb 
+
+> i=1
+
+and op-timizes Lcon (see Eq. (4)) for raw-EEG-free knowledge consolidation. Third, it maintains a frozen reference path 
+
+zbi = fθ (xbi ) to store reference-space statistics for task-free routing, which selects relevant LoRA slots during inference. 
+
+4.2. Plasticity: Block-Wise Low-Rank Adaptation 
+
+The first requirement is plasticity to new regimes. Since different blocks from the same subject share the same label space but may have different signal distributions, updating the whole pretrained backbone can destabilize previously accumulated knowledge. ROSA therefore freezes the pre-trained encoder and assigns each block a lightweight low-rank adapter slot ∆b. During adaptation to block b, only ∆b
+
+and the shared output head gψ are updated, while previous adapters {∆j }j<b and the backbone remain fixed. 
+
+Causal Warm Start. A new adapter slot can be un-stable when the current EEG block is limited or noisy. Let ∆Pb = APb BPb denote the LoRA update for projection 
+
+P ∈ { K, V }. As a simple heuristic, for b > 1, ROSA initializes 
+
+AP, (0)  
+
+> b
+
+= 1
+
+b − 1
+
+X
+
+> j<b
+
+APj , BP, (0)  
+
+> b
+
+= 1
+
+b − 1
+
+X
+
+> j<b
+
+BPj ,
+
+using earlier blocks within the same rolling origin. For 
+
+b = 1 , AP 
+
+> 1
+
+uses Kaiming initialization and BP 
+
+> 1
+
+= 0 . Thus, ROSA averages the LoRA factors separately rather than averaging the full updates ∆Pj .
+
+Current-block objective. Using the adaptive features hbi
+
+defined above, ROSA optimizes the current adapter and the shared output head with 
+
+Ladapt = 1
+
+nbnbX
+
+> i=1
+
+CE  gψ (hbi ) + mAb , y bi
+
+ , (1) where Ab = {ybi }nb 
+
+> i=1
+
+is the label set observed in block b.The mask mAb sets logits of labels absent from the current block to −∞ , preventing locally unobserved classes from being treated as forced negatives. The output head still retains the full dataset-level label space. 
+
+4.3. Stability: Raw-EEG-Free Statistic Consolidation 
+
+The second requirement is stability under the raw-data con-straint. In long-term personalized EEG deployment, stor-ing historical EEG segments is undesirable due to privacy, storage, and deployment considerations. However, sim-ply discarding earlier blocks causes the shared output head to drift toward the most recent temporal regime. ROSA therefore summarizes each adapted block with compact class-conditioned statistics in the adaptive feature space. 
+
+Adaptive-Space Statistics. After adapting block b, ROSA freezes the current adapter slot and extracts adaptive features 
+
+hbi for all samples in the block. For each observed class 4From Generalization to Adaptation 
+
+c ∈ A b, where nb,c = |{ i : ybi = c}| , ROSA stores the class mean and diagonal variance: 
+
+μb,c = 1
+
+nb,c 
+
+X 
+
+> i:ybi=c
+
+hbi , ν b,c = 1
+
+nb,c 
+
+X 
+
+> i:ybi=c
+
+ hbi − μb,c 
+
+⊙2.
+
+(2) Here, (·)⊙2 denotes element-wise squaring, so νb,c stores only the diagonal variance. The retained memory contains only (μb,c , ν b,c ), rather than raw EEG samples. 
+
+Statistic-Based Head Consolidation. To preserve knowl-edge accumulated from previous blocks, ROSA samples synthetic adaptive features from the stored statistics: 
+
+˜hb,c,k = μb,c + ξk ⊙ √νb,c , ξk ∼ N (0 , I ). (3) Let eD≤b denote the pseudo-feature set sampled from all stored statistics up to block b, and let Y≤b = S 
+
+> j≤b
+
+Aj be the causally observed label set. ROSA consolidates only the shared output head by optimizing 
+
+Lcon = 1
+
+| eD≤b|
+
+X 
+
+> (˜h, ˜y)∈eD≤b
+
+CE 
+
+
+
+gψ (˜h) + mY≤b , ˜y
+
+
+
+. (4) During this stage, the pretrained encoder and all adapter slots remain frozen, so historical knowledge is consolidated without replaying any raw EEG data. 
+
+Temporal Head Ensemble. Consolidation pulls the online head toward all observed blocks, which can blur the decision rule of an individual block. ROSA therefore keeps a block-specific head snapshot gϕb of the head before consolidation. Initialized from the online head ψ, ϕb is updated after each adaptation step by 
+
+ϕb ← βϕ b + (1 − β)ψ, (5) where β is the EMA weight. With β = 0 , ϕb is the head at the end of block adaptation, so the EMA only smooths the snapshot. During consolidation, only the online head 
+
+gψ is updated, and the snapshot gϕb is kept for inference whenever block b is selected by the router. 
+
+4.4. Task-Free Inference: Distribution-Guided Soft Routing 
+
+The final requirement is task-free inference without block identity. Since the choice of adapter directly affects pre-diction reliability, ROSA routes each test sample through class-conditioned distributions in a frozen reference space, which remains stable throughout continual adaptation. 
+
+Reference-Space Statistics. After adapting block b, ROSA also extracts frozen reference features zbi for routing. For each observed class c ∈ A b, ROSA stores class-conditioned reference statistics: 
+
+μref  
+
+> b,c
+
+= 1
+
+nb,c 
+
+X 
+
+> i:ybi=c
+
+zbi , ν ref  
+
+> b,c
+
+= 1
+
+nb,c 
+
+X 
+
+> i:ybi=c
+
+ zbi − μref 
+
+> b,c
+
+⊙2.
+
+The reference memory is Rb = {(μref  
+
+> b,c
+
+, ν ref  
+
+> b,c
+
+, n b,c )}c∈A b ,which is used only for routing. 
+
+Class-Conditioned Context Scoring. Given a test sample 
+
+x, the frozen reference encoder produces z(x) = fθ (x).ROSA scores each adapted block by aggregating class-conditioned reference likelihoods: 
+
+sb(x) = log 1
+
+|A b|
+
+X
+
+> c∈A b
+
+exp( ℓb,c (x)) , (6) where ℓb,c (x) is the diagonal Gaussian log-likelihood of 
+
+z(x) under the reference statistics (μref  
+
+> b,c
+
+, ν ref  
+
+> b,c
+
+), with vari-ances floored at εr = 10 −4. The score sb(x) measures how well the test sample matches the class-conditioned reference distribution of block b over its observed classes. 
+
+Top-k Soft Routing. Let Tadapt be the current adapted context set. ROSA first standardizes the candidate scores within this set: 
+
+¯sb(x) = sb(x) − mean j∈T adapt sj (x)max  std j∈T adapt sj (x), ε s
+
+ .
+
+It then applies a top-k mask to the standardized scores and computes routing weights as 
+
+αb(x) = softmax b∈T adapt 
+
+√B
+
+2 TopK(¯ sb(x)) 
+
+!
+
+, (7) where TopK( ·) keeps the selected top-k context scores and sets all non-selected scores to −∞ . Thus, non-selected contexts receive zero routing weight, and k = 0 bypasses routing and uses the latest causally available slot. This top-k
+
+routing balances two extremes: hard single-context routing may be brittle for ambiguous EEG samples, whereas aver-aging over all historical contexts may introduce irrelevant adapters under temporal drift. The factor √B/ 2 is used as a fixed protocol-dependent score scaling, avoiding an additional tuned temperature hyperparameter. We examine routing sensitivity in the experiments (see Fig. 5(b)). 
+
+Routed Prediction. For each selected block b ∈ K k(x),ROSA activates the corresponding adapter and computes 
+
+hb(x) = fθ+∆ b (x). The temporal head ensemble fuses the consolidated online head gψ , which provides global decision boundaries, and the block-specific snapshot gϕb ,which preserves the routed temporal regime, by an element-wise maximum of their softmax probabilities, rb,c (x) = max( pon 
+
+> b,c
+
+(x), p ema  
+
+> b,c
+
+(x)) for every label c in the dataset-level label space: 
+
+qc(x) = X 
+
+> b∈K k(x)
+
+αb(x)rb,c (x), (8) and predicts ˆy = arg max c qc(x). Overall, ROSA performs task-free inference by first identifying relevant temporal regimes in a stable reference space, and then predicting with the corresponding adapters and head ensemble. 5From Generalization to Adaptation 
+
+5. Experiments 
+
+5.1. Experimental Setups Benchmarks. We evaluate ROSA on BCI2a (Brunner et al., 2008; Tangermann et al., 2012), ISRUC (Khalighi et al., 2016), and HMC (Alvarez-Estevez & Rijsman, 2022; 2021; Goldberger et al., 2000): BCI2a is a four-class motor im-agery benchmark with all nine subjects, while ISRUC and HMC are five-class sleep-staging benchmarks evaluated on fixed ten-subject subsets. These subsets are selected by data-only screening before evaluation; subject identities and screening criteria are given in Appendix A. For each subject, EEG segments are sorted chronologically and partitioned into tb ∈ { 6, 8, 10 } contiguous blocks. We use a rolling-origin protocol with one warm-up block, one future block, stride one, and history length equal to half of the partition, yielding histories of 3, 4, and 5 blocks for tb6, tb8, and tb10. At each origin, the model adapts to the warm-up/history prefix and is evaluated on the next chronological future block; the origin is then shifted to obtain multiple history-to-future runs without breaking temporal order. 
+
+Evaluation Metrics. We use Future BAcc as the primary metric. For each rolling origin, it is computed as seen-conditioned balanced accuracy on the complete future block: scoring retains only samples whose ground-truth labels have appeared in the corresponding warm-up/history prefix, and balanced accuracy averages recall over the classes present in this filtered set. This filtering is an evaluation choice rather than an output-space restriction; all methods produce logits over the full set of dataset labels. Tab. S2 shows that retained-sample coverage is nearly complete, with no excluded samples on BCI2a/HMC and only 0.68–2.87% on ISRUC. Without filtering, ROSA still leads on ISRUC (Tab. S6). We use five seeds, giving 45, 50, and 50 subject– seed runs on BCI2a, ISRUC, and HMC. We first average Future BAcc equally over all valid rolling origins of each run, then report the mean and standard deviation across runs. 
+
+Implementation Details. We adopt the ReVE EEG founda-tion model (El Ouahidi et al., 2025) with its corresponding ReVE position bank as the pretrained backbone. All meth-ods, including the offline Joint reference, use a batch size of 64. Optimization uses AdamW with weight decay 0.01 ; for common baseline settings, the head learning rate is 10 −3
+
+and the backbone learning rate is 10 −5. ROSA uses flat-tened ReVE features and context-specific LoRA slots with rank r = 8 , scale 16 , and dropout 0.1. LoRA modules are injected into the fused to qkv attention projection, with low-rank updates applied only to the key and value compo-nents. More implementation constants and ablation variant 
+
+> 2Due to page limit, more implementation constants, computa-tional comparisons, and subject-wise results are reported in the appendix. ROSA adapts over blocks without storing raw EEG.
+
+definitions are reported in Tabs. S3 and S8. 
+
+5.2. Experimental Results and Analysis Baselines. We compare ROSA against diverse raw-EEG-free CL baselines: (1) simple adaptation and reference base-lines, including Head-Only, sequential LoRA fine-tuning (SeqLoRA) (Hu et al., 2022), and offline Joint; (2) classi-cal regularization-based methods EWC (Kirkpatrick et al., 2017) and LwF (Li & Hoiem, 2018); (3) PEFT-based CL methods, including O-LoRA (Wang et al., 2023b), In-fLoRA (Liang & Li, 2024), LoRA-Sub (Liu & Chang, 2025), SD-LoRA (Wu et al., 2025), KeepLoRA (Luo et al., 2026), and HiDe-LoRA based on HiDe (Wang et al., 2023a); and (4) the analytic classifier baseline RanPAC (McDon-nell et al., 2023). To fit the raw-EEG-free setting, HiDe-LoRA is adapted by replacing its replay-dependent memory with block–class diagonal Gaussian statistics and sampled pseudo-features for routing, while keeping its task-specific adapter mechanism unchanged. Joint trains on the pooled warm-up and history data within each rolling window and is reported only as an offline reference. 
+
+Overall Performance. Tab. 1 reports the main rolling-origin results. ROSA achieves the best causal continual-learning performance in all nine dataset–granularity settings, with an average score of 0.5215 compared with 0.4956 for the strongest non-Joint causal baseline in each setting. The average gain is therefore +0 .0259 , achieved with half of the baseline training epochs (10 versus 20). The offline Joint reference ( 0.5536 ) retrains on all raw warm-up/history EEG of the window at every update. Without storing any raw EEG, ROSA closes 45% of the gap between the strongest causal baseline and this reference. The gains are especially pronounced on ISRUC and HMC, where temporal drift and local class imbalance make raw-EEG-free adaptation particularly challenging for causal methods. 
+
+Key Observations. Three patterns stand out in Tab. 1. First, the strongest baseline changes across settings, whereas ROSA ranks first in all nine. Second, most baselines de-grade sharply as blocks become shorter. From tb6 to tb10 on ISRUC, SeqLoRA falls from 0.582 to 0.466 and Head-Only from 0.587 to 0.479 , while ROSA only moves from 0.621 
+
+to 0.577 , so it keeps its lead as drift becomes more frequent. Its largest margin, +5 .8 pp, occurs on HMC tb8, where every baseline stays at or below 0.520 . Third, LoRA-based CL methods designed for task-incremental shifts, such as O-LoRA, InfLoRA, and SD-LoRA, stay within 0.6 pp of SeqLoRA or fall below it. Isolating parameter subspaces alone thus does not handle within-subject drift under a label space shared by all temporal blocks. 
+
+Subject-Level Evidence. Against the strongest causal base-line of each setting, ROSA wins on 8/9, 6/10, and 7/10 subjects on BCI2a, ISRUC, and HMC, using five-seed sub-6From Generalization to Adaptation 
+
+Table 1. Overall performance under the rolling-origin protocol with whole-block adaptation and future-block evaluation. Results are mean ± standard deviation over subject-seed runs. Each run first averages over valid rolling-origin windows for one subject and one seed. Bold marks the best causal continual method, with the offline Joint reference excluded. 
+
+Method BCI2a ISRUC HMC 
+
+tb6 tb8 tb10 tb6 tb8 tb10 tb6 tb8 tb10 Joint 0.427 ± 0.070 0.412 ± 0.069 0.412 ± 0.068 0.656 ± 0.064 0.657 ± 0.061 0.642 ± 0.065 0.594 ± 0.059 0.586 ± 0.066 0.597 ± 0.066 
+
+EWC 0.376 ± 0.046 0.358 ± 0.051 0.362 ± 0.056 0.583 ± 0.076 0.566 ± 0.094 0.524 ± 0.097 0.535 ± 0.090 0.511 ± 0.071 0.505 ± 0.077 
+
+LwF 0.368 ± 0.057 0.363 ± 0.052 0.360 ± 0.048 0.487 ± 0.106 0.439 ± 0.098 0.421 ± 0.100 0.458 ± 0.078 0.418 ± 0.076 0.404 ± 0.064 
+
+Head-Only 0.377 ± 0.051 0.356 ± 0.046 0.366 ± 0.049 0.587 ± 0.080 0.535 ± 0.087 0.479 ± 0.107 0.530 ± 0.094 0.504 ± 0.077 0.461 ± 0.085 
+
+O-LoRA 0.373 ± 0.051 0.360 ± 0.053 0.360 ± 0.054 0.565 ± 0.084 0.539 ± 0.084 0.462 ± 0.109 0.537 ± 0.093 0.496 ± 0.078 0.466 ± 0.078 
+
+InfLoRA 0.372 ± 0.043 0.354 ± 0.044 0.367 ± 0.056 0.571 ± 0.087 0.544 ± 0.085 0.481 ± 0.110 0.541 ± 0.083 0.505 ± 0.072 0.487 ± 0.075 
+
+LoRA-Sub 0.373 ± 0.050 0.351 ± 0.052 0.366 ± 0.050 0.565 ± 0.085 0.518 ± 0.089 0.473 ± 0.113 0.542 ± 0.095 0.508 ± 0.077 0.481 ± 0.081 
+
+SeqLoRA 0.376 ± 0.045 0.360 ± 0.053 0.363 ± 0.059 0.582 ± 0.082 0.533 ± 0.079 0.466 ± 0.105 0.528 ± 0.089 0.495 ± 0.079 0.469 ± 0.072 
+
+SD-LoRA 0.363 ± 0.038 0.358 ± 0.047 0.349 ± 0.049 0.487 ± 0.088 0.420 ± 0.099 0.369 ± 0.083 0.447 ± 0.095 0.427 ± 0.081 0.406 ± 0.070 
+
+KeepLoRA 0.374 ± 0.046 0.359 ± 0.051 0.369 ± 0.051 0.589 ± 0.086 0.547 ± 0.082 0.483 ± 0.114 0.542 ± 0.100 0.520 ± 0.073 0.507 ± 0.083 
+
+HiDe-LoRA 0.369 ± 0.047 0.359 ± 0.048 0.360 ± 0.047 0.470 ± 0.096 0.464 ± 0.093 0.419 ± 0.098 0.463 ± 0.095 0.446 ± 0.070 0.442 ± 0.064 
+
+RanPAC 0.342 ± 0.067 0.347 ± 0.061 0.344 ± 0.062 0.586 ± 0.151 0.573 ± 0.098 0.562 ± 0.113 0.577 ± 0.085 0.520 ± 0.079 0.531 ± 0.114 
+
+ROSA (Ours) 0.399 ± 0.055 0.386 ± 0.056 0.387 ± 0.065 0.621 ± 0.079 0.596 ± 0.109 0.577 ± 0.112 0.587 ± 0.079 0.578 ± 0.080 0.563 ± 0.081 
+
+Table 2. Average ablation results over tb6, tb8, and tb10. Super-scripts denote the relative drop from Full ROSA.                                                                      
+
+> Setting Module Performance
+> Warm Router Ens. Con. BCI2a ISRUC HMC Overall Full ROSA ✓✓✓✓0.3906 0.5979 0.5760 0.5215
+> Single-module removal
+> w/o Warm Start ✗✓✓✓0.3904 ↓0.05% 0.5963 ↓0.27% 0.5644 ↓2.01% 0.5170 ↓0.86%
+> w/o Router ✓✗✓✓0.3852 ↓1.38% 0.5931 ↓0.80% 0.5628 ↓2.29% 0.5137 ↓1.50%
+> w/o Head Ensemble ✓✓✗✓0.3817 ↓2.28% 0.5664 ↓5.27% 0.5555 ↓3.56% 0.5012 ↓3.89%
+> w/o Consolidation ✓✓✓✗0.3836 ↓1.79% 0.5798 ↓3.03% 0.5479 ↓4.88% 0.5038 ↓3.39%
+> Module interaction removal
+> w/o Router + Head Ensemble ✓✗✗✓0.3785 ↓3.11% 0.5660 ↓5.33% 0.5491 ↓4.67% 0.4979 ↓4.53%
+> w/o Router + Consolidation ✓✗✓✗0.3774 ↓3.40% 0.5638 ↓5.70% 0.5236 ↓9.11% 0.4883 ↓6.37%
+> w/o Head Ensemble + Con. ✓✓✗✗0.3745 ↓4.14% 0.5440 ↓9.02% 0.5208 ↓9.59% 0.4797 ↓8.02%
+
+ject means. The pooled bootstrap 95% confidence interval of the gain, [+0 .76 , +3 .13] pp, excludes zero, and a paired Wilcoxon test confirms the improvement on BCI2a (Holm-adjusted p = 0 .035 ). ROSA also has the lowest forgetting, 
+
+0.034 versus 0.047 –0.157 for the baselines (Tab. S5). 
+
+Comparison Beyond CL Baselines. Appendix E com-pares ROSA with non-CL alternatives. On ISRUC, classic within-subject EEG adaptation, including causal Euclidean alignment (He & Wu, 2020), adaptive channel normaliza-tion, and recent-block recalibration, reaches at most 0.5598 ,compared with 0.5979 for ROSA. Raw-sample experience replay must keep 25% of the raw history to match ROSA, which stores no raw EEG. An S-Prompts-style domain-incremental baseline (Wang et al., 2022) with per-block LoRA and K-means prototype selection obtains 0.4510 over the nine settings, compared with 0.5215 .
+
+Ablation Study. Tab. 2 shows that all components con-tribute to ROSA. Removing the temporal head ensemble gives the largest overall drop of 3.89%, highlighting the importance of combining the consolidated online head with context-specific EMA snapshots. Removing raw-EEG-free consolidation also causes a clear drop of 3.39%, especially on HMC, confirming the need to retain historical subject-specific knowledge without raw EEG replay. The router consistently improves performance by selecting relevant temporal contexts, while warm start provides a smaller but positive gain by stabilizing new adapter initialization. The interaction rows further show that jointly removing key mod-ules, especially the router with consolidation or the head ensemble with consolidation, leads to larger degradation. 
+
+Role of the Router. The router retrieves the block-specific snapshots without block identity. With the head ensemble active, it contributes 1.55 pp (w/o Consolidation versus w/o Router + Consolidation in Tab. 2), and on ISRUC it identifies the source block of history samples with 94.82% top-1 accuracy (Appendix E). Multiple slots alone are not sufficient. HiDe-LoRA uses the same number of trainable parameters, per-block adapters, and Gaussian statistics for routing, yet reaches only 0.4212 compared with 0.5215 
+
+(Tab. S4). ROSA’s persistent memory of 186–239 MB is close to 176–233 MB for HiDe-LoRA and InfLoRA. 
+
+Impact of LoRA Ranks. Fig. 4 shows the LoRA-rank sensitivity on HMC, with complete results for all datasets reported in Tab. S12. ROSA remains competitive across rank values, indicating that its advantage is robust to adapter capacity rather than relying on a carefully selected rank. We use r = 8 by default, which provides sufficient adaptation capacity while avoiding unnecessary trainable parameters. 
+
+Impact of EMA Weight β. Fig. 5(a) evaluates the EMA weight β on HMC over the range [0 , 1] ; the correspond-ing sweeps for BCI2a and ISRUC are reported in Tab. S14. Across all three datasets, ROSA maintains stable perfor-mance over a broad range of moderate EMA weights, show-ing that the method is not sensitive to the exact choice of this hyperparameter; on HMC, performance peaks at β = 0 .7,7From Generalization to Adaptation 1 2 4 8 16 LoRA rank 0.40 0.44 0.48 0.52 0.56 0.60 Future BAcc 
+
+> HMC
+> 0.503 0.497 0.498 0.497 0.500 0.516 0.523 0.520 0.522 0.515 0.444 0.447 0.445 0.450 0.452 0.505 0.505 0.507 0.511 0.499 0.577 0.579 0.569 0.576 0.574
+> SeqLoRA KeepLoRA HiDe-LoRA InfLoRA Ours
+
+Figure 4. LoRA-rank sensitivity on HMC. ROSA remains robust across rank values. Full results for all datasets are in Tab. S12. 00.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.85 0.9 0.99 0.999 1        
+
+> EMA weight ¯
+> 0.540 0.555 0.570 0.585 0.600 Future BAcc
+> 0.5736 0.5738 0.5745 0.5751 0.5763 0.5778 0.5782 0.5790 0.5781 0.5767 0.5760 0.5574 0.5530 0.5528
+> HMC
+> (a) 01234all Routing top-k
+> 0.56 0.57 0.59 0.60 Future BAcc
+> 0.563 0.575 0.576 0.573 0.574 0.573
+> HMC (b)
+
+Figure 5. Hyperparameter sensitivity on HMC. ROSA remains stable across a broad range of moderate EMA weights (a) and a wide range of k > 0 (b). Complete per-setting results for BCI2a and ISRUC are provided in Tabs. S13 and S14. 
+
+with differences remaining small for β ≤ 0.9. In con-trast, very large values such as β = 0 .99 lead to noticeable degradation, suggesting that overly slow EMA updates may prevent the temporal head from adapting to new contexts. We therefore set β = 0 .9 by default, retaining sufficient temporal smoothing while preserving adaptivity. 
+
+Impact of Routing Top-k. Fig. 5(b) evaluates the routing top-k value on HMC, with dataset-level sweeps reported in Tab. S13. Compared with no routing ( k = 0 ), positive 
+
+k values improve or maintain performance, confirming the benefit of selecting relevant contexts. We use k = 2 by de-fault to reduce single-context routing errors while avoiding unnecessary aggregation over all historical contexts. 
+
+Loss Landscape Analysis. Fig. 6 compares the HMC his-tory and future loss landscapes around the learned solutions. The landscapes are generated by applying perturbations along two random directions and averaging over 10 runs. ROSA attains the lowest history and future losses (0.0529 and 0.6323), whereas KeepLoRA, HiDe-LoRA, and Ran-PAC reach at least 1.5129 and 1.4944. ROSA also yields 2–6 × smaller Hessian traces than these baselines on both losses (Tab. S16), indicating a lower and flatter local opti-mum around the learned solution of ROSA. 
+
+Case Study. Fig. 7 presents a representative future-block sleep-staging example. Several baselines tend to over-predict the dominant N2 stage and fail to recover local stage transitions. In contrast, ROSA produces a prediction trajec-tory that better follows the ground truth. The zoomed-in 
+
+Figure 6. Loss landscape comparison on HMC tb10. ROSA reaches a lower optimum with flatter contours than the baselines. 0 20 40 60 80 100 120                 
+
+> Epoch within the complete future block
+> Ground truth ROSA O-LoRA EWC RanPAC Head-Only SeqLoRA
+> (a)
+> 0510 15 20 25 30
+> N3 EEG (30s)
+> F4 C4 O2 C3
+> (c)
+> 0510 15 20 25 30
+> N2 EEG (30s)
+> F4 C4 O2 C3
+> (d)
+> Predicted category
+> Ground truth ROSA O-LoRA EWC RanPAC Head-Only SeqLoRA
+> N3 N3 N2 N2 N2 N2 N2
+> (b)
+> WN1 N2 N3 REM
+
+Figure 7. Case study on future-block sleep-stage prediction. (a) Prediction trajectories over a complete future block. ROSA better follows the ground-truth transitions than the compared baselines. (b) In a zoomed-in ambiguous epoch, ROSA correctly predicts N3, while other methods predict N2. (c)–(d) Representative N3 and N2 EEG traces show the subtle signal differences behind this decision. 
+
+epoch (see Fig. 7(b)) further shows that ROSA correctly identifies an N3 segment, whereas O-LoRA, EWC, Ran-PAC, Head-Only, and SeqLoRA misclassify it as N2. This case suggests that ROSA better captures the subtle N2/N3 stage cues under future subject-specific drift. 
+
+6. Conclusion 
+
+We studied continual within-subject EEG adaptation, where an EEG foundation model must adapt to chronologically evolving signals from the same user. Our rolling-origin benchmark preserves causal temporal structure and shows that temporally mixed evaluation overestimates adapta-tion performance. ROSA combines block-wise low-rank adaptation, raw-EEG-free statistical consolidation, and distribution-guided routing, and outperforms representative causal baselines in all nine settings without storing raw EEG, with the lowest forgetting among causal methods. These results highlight user-specific adaptation as a key evaluation criterion for future EEG foundation models. 
+
+Limitations and Future Work ROSA assumes that the labels of a block become available after the block, for exam-ple from cued calibration runs or scored polysomnography. Formal privacy protection for the stored statistics, open-set labels, and other EEG foundation models remain open. 8From Generalization to Adaptation 
+
+Impact Statement 
+
+This work helps EEG foundation models adapt to individual users, with potential benefits for brain-computer interfaces and sleep monitoring. Since EEG is sensitive personal data, ROSA stores no raw EEG, and all experiments use public datasets. Clinical use would require further validation. 
+
+AI Use Statement 
+
+Large language models were used to assist with editing the manuscript, drafting parts of the appendix text from results produced by the authors, and LaTeX formatting. The research ideas, method, experiments, and results are the work of the authors, who checked all text and take full responsibility for the content of the paper. 
+
+References 
+
+Aljundi, R., Babiloni, F., Elhoseiny, M., Rohrbach, M., and Tuytelaars, T. Memory aware synapses: Learning what (not) to forget. In Computer Vision – ECCV 2018 ,volume 11207 of Lecture Notes in Computer Science , pp. 144–161. Springer, 2018. Alvarez-Estevez, D. and Rijsman, R. Haaglanden Medisch Centrum Sleep Staging Database. PhysioNet, 2022. Ver-sion 1.1. Alvarez-Estevez, D. and Rijsman, R. M. Inter-database validation of a deep learning approach for automatic sleep scoring. PLOS ONE , 16(8):e0256111, 2021. Brunner, C., Leeb, R., M¨ uller-Putz, G. R., Schl¨ ogl, A., and Pfurtscheller, G. BCI Competition 2008 – Graz Data Set A. Technical report, Institute for Knowledge Discovery, Graz University of Technology, Graz, Austria, 2008. Buzzega, P., Boschini, M., Porrello, A., Abati, D., and Calderara, S. Dark experience for general continual learn-ing: a strong, simple baseline. In Advances in Neural Information Processing Systems , volume 33, pp. 15920– 15930. Curran Associates, Inc., 2020. Craik, A., He, Y., and Contreras-Vidal, J. L. Deep learning for electroencephalogram (EEG) classification tasks: a review. Journal of Neural Engineering , 16(3):031001, 2019. De Lange, M., Aljundi, R., Masana, M., Parisot, S., Jia, X., Leonardis, A., Slabaugh, G., and Tuytelaars, T. A continual learning survey: Defying forgetting in classifi-cation tasks. IEEE Transactions on Pattern Analysis and Machine Intelligence , 44(7):3366–3385, 2022. El Ouahidi, Y., Lys, J., Th¨ olke, P., Farrugia, N., Pasde-loup, B., Gripon, V., Jerbi, K., and Lioi, G. REVE: A foundation model for EEG: Adapting to any setup with large-scale pretraining on 25,000 subjects. In Advances in Neural Information Processing Systems , volume 38, pp. 25583–25619. Curran Associates, Inc., 2025. Giles, J., Ang, K. K., Phua, K. S., and Arvaneh, M. Atransfer learning algorithm to reduce brain–computer in-terface calibration time for long-term users. Frontiers in Neuroergonomics , 3:837307, 2022. Goldberger, A. L., Amaral, L. A. N., Glass, L., Hausdorff, J. M., Ivanov, P. C., Mark, R. G., Mietus, J. E., Moody, G. B., Peng, C.-K., and Stanley, H. E. PhysioBank, Phys-ioToolkit, and PhysioNet: Components of a new research resource for complex physiologic signals. Circulation ,101(23):e215–e220, 2000. He, H. and Wu, D. Transfer learning for brain–computer interfaces: A Euclidean space data alignment approach. 
+
+IEEE Transactions on Biomedical Engineering , 67(2): 399–410, 2020. Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., and Chen, W. LoRA: Low-rank adaptation of large language models. In International Conference on Learning Representations , 2022. OpenReview: https: //openreview.net/forum?id=nZeVKeeFYf9 .Jayaram, V., Alamgir, M., Altun, Y., Sch¨ olkopf, B., and Grosse-Wentrup, M. Transfer learning in brain–computer interfaces. IEEE Computational Intelligence Magazine ,11(1):20–31, 2016. Jiang, W., Zhao, L., and Lu, B.-L. Large brain model for learning generic representations with tremendous EEG data in BCI. In International Conference on Learning Representations , 2024. OpenReview: https://open review.net/forum?id=QzTpTRVtrP .Khalighi, S., Sousa, T., Santos, J. M., and Nunes, U. ISRUC-Sleep: A comprehensive public dataset for sleep researchers. Computer Methods and Programs in Biomedicine , 124:180–192, 2016. Kirkpatrick, J., Pascanu, R., Rabinowitz, N., Veness, J., Des-jardins, G., Rusu, A. A., Milan, K., Quan, J., Ramalho, T., Grabska-Barwinska, A., Hassabis, D., Clopath, C., Kumaran, D., and Hadsell, R. Overcoming catastrophic forgetting in neural networks. Proceedings of the Na-tional Academy of Sciences , 114(13):3521–3526, 2017. Li, A., Li, H., and Yuan, G. Continual learning with deep neural networks in physiological signal data: A survey. 
+
+Healthcare , 12(2):155, 2024. Li, Y., Kambara, H., Koike, Y., and Sugiyama, M. Appli-cation of covariate shift adaptation techniques in brain– computer interfaces. IEEE Transactions on Biomedical Engineering , 57(6):1318–1324, 2010. 9From Generalization to Adaptation 
+
+Li, Z. and Hoiem, D. Learning without forgetting. IEEE Transactions on Pattern Analysis and Machine Intelli-gence , 40(12):2935–2947, 2018. Liang, Y.-S. and Li, W.-J. InfLoRA: Interference-free low-rank adaptation for continual learning. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pp. 23638–23647. IEEE, 2024. Liu, X. and Chang, X. LoRA subtraction for drift-resistant space in exemplar-free continual learning. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pp. 15308–15318. IEEE, 2025. Lotte, F., Bougrain, L., Cichocki, A., Clerc, M., Congedo, M., Rakotomamonjy, A., and Yger, F. A review of classi-fication algorithms for EEG-based brain–computer inter-faces: a 10 year update. Journal of Neural Engineering ,15(3):031005, 2018. Luo, M.-L., Zhou, Z.-H., Zhang, Y.-L., Wan, Y., Zhang, M.-L., and Wei, T. KeepLoRA: Continual learning with residual gradient adaptation. In International Conference on Learning Representations , 2026. OpenReview: http s://openreview.net/forum?id=T3Vc5fkT zV .McDonnell, M. D., Gong, D., Parvaneh, A., Abbasnejad, E., and van den Hengel, A. RanPAC: Random projec-tions and pre-trained models for continual learning. In 
+
+Advances in Neural Information Processing Systems , vol-ume 36, pp. 12022–12053. Curran Associates, Inc., 2023. Rebuffi, S.-A., Kolesnikov, A., Sperl, G., and Lampert, C. H. iCaRL: Incremental classifier and representation learning. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition , pp. 5533–5542. IEEE, 2017. Roy, Y., Banville, H., Albuquerque, I., Gramfort, A., Falk, T. H., and Faubert, J. Deep learning-based electroen-cephalography analysis: a systematic review. Journal of Neural Engineering , 16(5):051001, 2019. Rusu, A. A., Rabinowitz, N. C., Desjardins, G., Soyer, H., Kirkpatrick, J., Kavukcuoglu, K., Pascanu, R., and Had-sell, R. Progressive neural networks. arXiv preprint arXiv:1606.04671 , 2016. Samek, W., Vidaurre, C., M¨ uller, K.-R., and Kawanabe, M. Stationary common spatial patterns for brain–computer interfacing. Journal of Neural Engineering , 9(2):026013, 2012. Serra, J., Suris, D., Miron, M., and Karatzoglou, A. Over-coming catastrophic forgetting with hard attention to the task. In Proceedings of the 35th International Confer-ence on Machine Learning , volume 80 of Proceedings of Machine Learning Research , pp. 4548–4557. PMLR, 2018. Shenoy, P., Krauledat, M., Blankertz, B., Rao, R. P. N., and M¨ uller, K.-R. Towards adaptive classification for BCI. 
+
+Journal of Neural Engineering , 3(1):R13–R23, 2006. Tangermann, M., M¨ uller, K.-R., Aertsen, A., Birbaumer, N., Braun, C., Brunner, C., Leeb, R., Mehring, C., Miller, K. J., M¨ uller-Putz, G. R., Nolte, G., Pfurtscheller, G., Preissl, H., Schalk, G., Schl¨ ogl, A., Vidaurre, C., Waldert, S., and Blankertz, B. Review of the BCI Competition IV. 
+
+Frontiers in Neuroscience , 6:55, 2012. van de Ven, G. M., Tuytelaars, T., and Tolias, A. S. Three types of incremental learning. Nature Machine Intelli-gence , 4(12):1185–1197, 2022. Wang, J., Zhao, S., Luo, Z., Zhou, Y., Jiang, H., Li, S., Li, T., and Pan, G. CBraMod: A criss-cross brain foundation model for EEG decoding. In International Conference on Learning Representations , 2025. OpenReview: https: //openreview.net/forum?id=NPNUHgHF2w .Wang, L., Xie, J., Zhang, X., Huang, M., Su, H., and Zhu, J. Hierarchical decomposition of prompt-based continual learning: Rethinking obscured sub-optimality. In Advances in Neural Information Processing Systems ,volume 36, pp. 69054–69076. Curran Associates, Inc., 2023a. Wang, X., Chen, T., Ge, Q., Xia, H., Bao, R., Zheng, R., Zhang, Q., Gui, T., and Huang, X. Orthogonal subspace learning for language model continual learning. In Find-ings of the Association for Computational Linguistics: EMNLP 2023 , pp. 10658–10671, Singapore, 2023b. As-sociation for Computational Linguistics. Wang, Y., Huang, Z., and Hong, X. S-Prompts learning with pre-trained transformers: An Occam’s Razor for domain incremental learning. In Advances in Neural Information Processing Systems , volume 35, pp. 5682–5695. Curran Associates, Inc., 2022. Wu, Y., Piao, H., Huang, L.-K., Wang, R., Li, W., Pfis-ter, H., Meng, D., Ma, K., and Wei, Y. SD-LoRA: Scalable decoupled low-rank adaptation for class incre-mental learning. In International Conference on Learn-ing Representations , 2025. OpenReview: https: //openreview.net/forum?id=5U1rlpX68A .Yang, C., Westover, M. B., and Sun, J. BIOT: Biosig-nal transformer for cross-data learning in the wild. In 
+
+Advances in Neural Information Processing Systems , vol-ume 36, pp. 78240–78260. Curran Associates, Inc., 2023. Zhou, K., Lan, C., Li, D., Zhu, J., and Wang, L. ProCA: Progressive contrastive alignment for robust EEG visual decoding. arXiv preprint arXiv:2609.05094 , 2026. 10 From Generalization to Adaptation 
+
+Zhou, Y., Zhao, S., Wang, J., Jiang, H., Li, S., Li, T., and Pan, G. BrainUICL: An unsupervised individual contin-ual learning framework for EEG applications. In Inter-national Conference on Learning Representations , 2025. OpenReview: https://openreview.net/forum ?id=6jjAYmppGQ .11 From Generalization to Adaptation 
+
+# Appendix 
+
+Contents 
+
+A Benchmark and Evaluation Details 13 
+
+A.1 Dataset Inclusion Policy . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 13 A.2 Rolling-Origin Construction . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 13 A.3 Seen-Conditioned Evaluation Coverage . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 13 
+
+B Implementation and Computational Details 14 
+
+B.1 Experimental Configuration . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 14 B.2 Baseline Implementation Notes . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 15 B.3 Computational Comparison . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 15 
+
+C ROSA Training and Inference 15 D Additional Continual-Learning Metrics 17 E Additional Comparisons and Deployment Analyses 18 
+
+E.1 Unfiltered Evaluation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 18 E.2 Comparison Beyond CL Baselines . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 18 E.3 Router Diagnostics . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 19 E.4 Adaptation without Resets . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 19 E.5 Latency and Privacy . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 19 
+
+F Detailed Component Analysis 20 
+
+F.1 Independent Component Ablations . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 20 F.2 Single-Component Additions . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 20 F.3 Interaction Removals . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 21 
+
+G Detailed Hyperparameter Sensitivity 21 H Additional Loss-Landscape Visualizations 23 Overview. This appendix gives the details needed to reproduce the benchmark and further evidence for the claims of the main paper. Appendix A specifies the data screening, the rolling-origin construction, and the scoring rule. Appendix B reports the configuration, the baseline adaptations, and the computational cost, and Appendix C gives the pseudocode of ROSA. Appendix D adds standard continual-learning metrics. Appendix E tests the main results from further angles, including non-CL alternatives, routing accuracy, adaptation without resets, latency, and privacy. Appendices F–H expand the component, hyperparameter, and loss-landscape analyses of the main paper. 12 From Generalization to Adaptation 
+
+A. Benchmark and Evaluation Details 
+
+A.1. Dataset Inclusion Policy Why Screening Is Needed. Rolling-origin evaluation splits each subject into up to ten chronological blocks, and every block must contain enough samples per class to estimate class statistics and to score balanced accuracy. Short sleep recordings, or recordings in which a stage is missing or nearly empty, would yield origins whose prefix lacks a class or whose future block is dominated by a single stage, which would make balanced accuracy unstable across origins. 
+
+Procedure. Tab. S1 lists the subject identities and the screening rules. The screening was completed before the final method comparison and used only recording length and global label statistics. No prediction of Joint, ROSA, or any baseline entered the selection, so the subsets cannot favor a particular method. BCI2a requires no filtering because all nine subjects have identical trial counts and balanced labels. For ISRUC and HMC, the rules retain sufficiently long recordings with complete five-stage coverage and non-negligible minority stages, and fix ten subjects per dataset. Together with the rolling-origin construction below, these rules fully specify the benchmark of Sect. 3 on public recordings, which supports its use as a reproducible protocol for future work on continual within-subject EEG adaptation.  
+
+> Table S1. Dataset inclusion policy. Subject screening was completed before the final method comparison and used recording length and label statistics only; no Joint, ROSA, or baseline prediction entered the selection rules.
+
+Dataset Included subjects Data-only inclusion rule 
+
+BCI2a A01–A09 (all 9 subjects) All subjects are retained: each has 576 trials with 144 trials in each of four motor-imagery classes. ISRUC sub10, sub17, sub20, sub25, sub31, sub56, sub64, sub72, sub88, sub90 At least 990 ordered 30-s epochs (8.25 h) and complete five-stage coverage; sub87 is excluded as a global imbalance outlier with only 8 minority-stage epochs. HMC sub41, sub62, sub78, sub82, sub96, sub110, sub120, sub136, sub137, sub140 Complete five-stage coverage, at least 1050 ordered 30-s epochs (8.75 h), and at least 35 epochs in the subject’s mi-nority stage; the final set is the length-first 10-subject subset satisfying these criteria. 
+
+A.2. Rolling-Origin Construction 
+
+Each subject is processed independently. After chronological sorting, its EEG stream is divided into B ∈ { 6, 8, 10 }
+
+contiguous blocks. Every rolling origin contains one warm-up block, B/ 2 history blocks, and the immediately following future block. The origin advances by one block, producing two, three, and four origins per subject for tb6, tb8, and tb10, respectively. Model, optimizer, and method-specific states are reinitialized at the start of every origin. Adaptation consumes each warm-up/history block in its entirety, and the complete future block remains held out for evaluation. 
+
+Example. For tb8, the first origin uses block 1 as warm-up, blocks 2–5 as history, and block 6 as the future block. The next two origins shift this window to blocks 2–7 and 3–8. With nine BCI2a subjects and ten per sleep dataset, this yields 18, 27, and 36 origins on BCI2a and 20, 30, and 40 on each sleep dataset for tb6, tb8, and tb10 (Tab. S2). 
+
+Why Reset at Each Origin. As in rolling-origin evaluation of forecasting models, each origin is an independent causal backtest. Every origin starts from the same pretrained model and adapts over a prefix of four to six blocks, and averaging over origins covers the complete timeline of each subject. Appendix E.4 complements this protocol with a single run over the full timeline of each subject, without resetting the model between origins. 
+
+A.3. Seen-Conditioned Evaluation Coverage Why Condition on Seen Labels. A class that never occurs in the causal prefix cannot be learned by any causal method. Its future samples therefore measure label availability rather than adaptation, and they lower all causal methods alike. 
+
+Definition and Coverage. For one origin, let Yprefix be the labels observed in its causal warm-up/history prefix. Future BAcc retains future samples with ground-truth labels in Yprefix , and then averages recall across the classes present in this retained set. This changes scoring only: every method still predicts over the complete dataset label space. Tab. S2 quantifies the resulting coverage. No evaluated origin is invalid or contains only one scored class. BCI2a and HMC retain every future 13 From Generalization to Adaptation 
+
+sample. The only exclusions occur in ISRUC and account for 0.68% to 2.87% of future samples, depending on temporal granularity. Appendix E.1 shows that ROSA remains the best causal method when they are scored too. 
+
+Table S2. Coverage of seen-conditioned future evaluation, computed once from the seed-0 ROSA protocol metadata because block membership and labels are seed- and method-independent. Excluded samples have labels absent from the causal prefix. 
+
+Dataset Split Origins Future Scored Excl. Invalid / one-class 
+
+BCI2a tb6 18 1728 1728 0 (0.00%) 0 / 0 BCI2a tb8 27 1944 1944 0 (0.00%) 0 / 0 BCI2a tb10 36 2052 2052 0 (0.00%) 0 / 0 ISRUC tb6 20 3374 3277 97 (2.87%) 0 / 0 ISRUC tb8 30 3796 3770 26 (0.68%) 0 / 0 ISRUC tb10 40 4046 3976 70 (1.73%) 0 / 0 HMC tb6 20 3666 3666 0 (0.00%) 0 / 0 HMC tb8 30 4128 4128 0 (0.00%) 0 / 0 HMC tb10 40 4410 4410 0 (0.00%) 0 / 0 
+
+Discussion. Tab. S2 shows that the chronological protocol does not create degenerate evaluations. All 261 origins are valid and score at least two classes, and the only exclusions affect fewer than 3% of the ISRUC future samples. Preserving temporal order therefore costs almost no evaluable data. This supports the claim of Sect. 3 that causal evaluation is practical as well as faithful to how EEG systems are used in long-term deployment. 
+
+B. Implementation and Computational Details 
+
+B.1. Experimental Configuration 
+
+Tab. S3 lists the configuration of all reported ROSA results, using the component names of the main paper. The same values are used for every subject, seed, and temporal granularity. Two choices favor the baselines rather than ROSA. ROSA adapts each block for 10 epochs, whereas the standard causal baselines and Joint use 20, and the router has no tuned temperature because its scaling √B/ 2 is fixed. 
+
+Table S3. Experimental configuration used for the reported results. Reader-facing terminology follows the main paper. 
+
+Group Item Value 
+
+Backbone Pretrained encoder / position bank ReVE base / ReVE position bank Protocol Temporal granularities tb6, tb8, tb10 Protocol Rolling origin 1 warm-up block; 3/4/5 history blocks; 1 future block; stride 1 Protocol Block use Whole-block adaptation and complete future-block evaluation Protocol Seeds {0, 1, 42 , 2024 , 2025 }
+
+Optimization ROSA batch size / epochs 64 / 10 Optimization Standard causal-baseline batch size / epochs 64 / 20 Optimization Joint batch size / epochs 64 / 20 Optimization RanPAC Batch size 64; 5 epochs on BCI2a and 20 on sleep datasets Optimization ROSA optimizers AdamW for block adaptation; SGD (momentum 0.9) for consolidation Optimization ROSA learning rates 5×10 −4 (head), 10 −3 (consolidation) Optimization Weight decay / gradient clipping 0.01 / 1.0 LoRA Rank / scale / dropout r = 8 , scale 16, dropout 0.1 LoRA Injection Key and value components of the fused to qkv projection LoRA Causal warm start Mean of previous adapter slots Consolidation Epochs / learning rate 10 / 10 −3
+
+Consolidation Synthetic features per class Ksyn = 64 
+
+Head ensemble EMA weight β = 0 .9
+
+Router Reference distribution Class-conditioned diagonal Gaussian in frozen ReVE space Router Variance floor / input normalization 10 −4 / disabled Inference Head fusion Element-wise maximum of online- and EMA-head probabilities Prediction space Adaptation / inference Current-block label scope / dataset-level label space 14 From Generalization to Adaptation 
+
+Link to the Design. The configuration mirrors the three requirements of Sect. 4. Plasticity comes from rank-8 LoRA on the key and value projections only, which keeps each new slot lightweight (Sect. 4.2). Stability comes from consolidation with 64 pseudo-features per class sampled from stored statistics, without any raw EEG (Sect. 4.3). Task-free inference relies on class-conditioned Gaussians in the frozen ReVE space with a fixed variance floor and no learned parameters (Sect. 4.4). 
+
+B.2. Baseline Implementation Notes Shared Protocol. All methods use the same chronological blocks, rolling origins, subjects, random seeds, ReVE backbone, and label masks. Differences in Future BAcc therefore arise from the adaptation method alone. 
+
+Joint. The offline Joint reference pools the raw warm-up/history EEG inside each origin and retrains on it. It shows what full access to past raw data achieves and is not included when ranking causal continual methods. 
+
+HiDe-LoRA. HiDe-LoRA originally replays raw exemplars. We replace this memory with block–class diagonal Gaussian feature statistics and sampled pseudo-features, while keeping its context-specific adapters. This places HiDe-LoRA under the same no-raw-EEG-storage constraint as ROSA and makes it the closest multi-slot control. 
+
+B.3. Computational Comparison 
+
+Tab. S4 reports analytical inference FLOPs, persistent method-state memory, and optimizer-visible parameters. 
+
+Where the Cost Comes From. ROSA performs one frozen reference pass for routing and two routed adapter passes under top-2 routing, so its FLOPs are about three times those of a single forward pass (37.69–87.75 versus 12.52–29.16 GFLOPs). Its persistent state includes the frozen routing encoder, the adapter slots, the compact routing and consolidation statistics, the online head, and the EMA heads, but no raw EEG samples of any earlier block. 
+
+Comparison. ROSA uses the same number of trainable parameters as HiDe-LoRA, and its persistent memory of 186–239 MB is comparable to the 176–233 MB of HiDe-LoRA and InfLoRA, while it stores no raw EEG. The measured latency in Appendix E.5 shows that the extra passes remain far below the duration of an EEG window. ROSA therefore obtains the gains of Tab. 1 at the parameter and memory budget of an existing multi-slot method. This indicates that the gain stems from how slots are adapted, consolidated, and retrieved rather than from additional capacity.  
+
+> Table S4. Computational comparison. FLOPs are analytical single-sample inference costs; memory is persistent method state beyond the shared ReVE backbone after five adapted blocks; parameters are optimizer-visible. Ranges span BCI2a, ISRUC, and HMC. One multiply-accumulate (MAC) operation is counted as two FLOPs, following common practice.
+
+Method GFLOPs/sample ↓ Memory (MB) ↓ Params (M) ↓
+
+Head-Only 12.52–29.16 0.90–2.43 0.225–0.608 RanPAC 12.52–29.16 2.11–2.12 0.000–0.000 SeqLoRA 12.62–29.37 3.06–4.60 0.766–1.149 O-LoRA 12.62–29.37 15.32–16.85 0.766–1.149 LwF 12.62–29.37 144.51–147.57 0.766–1.149 EWC 12.62–29.37 33.70–50.55 0.766–1.149 SD-LoRA 13.00–30.23 11.71–13.25 0.676–1.059 LoRA-Sub 13.00–30.23 ≥11.71–13.25 0.766–1.149 HiDe-LoRA 25.11–58.45 176.23–181.90 4.551–4.934 
+
+ROSA (Ours) 37.69–87.75 185.60–239.21 4.551–4.934 InfLoRA 12.52–29.16 ≤231.59–233.12 0.586–0.969 KeepLoRA 12.55–29.23 ≤93.72–95.25 0.315–0.698 
+
+C. ROSA Training and Inference 
+
+Training. algorithm S1 processes the blocks of one rolling origin in chronological order. For each block, ROSA initializes a new adapter slot by causal warm start and adapts this slot together with the online head under the current-block label mask. After every update step, it moves the block-specific snapshot toward the online head by EMA. It then freezes the slot and stores class-conditioned statistics in both the adaptive and the frozen reference space. Finally, it consolidates the online 15 From Generalization to Adaptation 
+
+head on pseudo-features sampled from the statistics of all blocks seen so far. The raw EEG of a block is not needed after its statistics are stored, so the memory of ROSA never contains any raw recordings. 
+
+Inference. algorithm S2 scores every adapted block by the class-conditioned likelihood of the test sample in the frozen reference space, standardizes the scores, and keeps the top-k blocks. For each selected block, it fuses the online head and the block snapshot by an element-wise maximum of their probabilities and weights the result by the routing weight. No block identity is required at any step, neither for routing nor for head fusion. 
+
+Link to the Constraints. The two procedures make the constraints of the setting explicit. Training never revisits the raw EEG of an earlier block, since consolidation uses only stored statistics, and inference never uses a block identity. ROSA thus satisfies by construction the raw-EEG-free and task-free requirements stated in Sect. 4. 
+
+Algorithm S1 ROSA continual training for one rolling origin 
+
+Require: Frozen encoder fθ ; online head gψ ; chronological adaptation blocks {D tr  
+
+> b
+
+}Hb=1 ; adaptation and consolidation epochs Eadapt , E con ; EMA weight β; pseudo-feature budget Ksyn 
+
+Ensure: Adapters {∆b}, EMA heads {gϕb }, adaptive statistics S, reference statistics R, and consolidated head gψ
+
+1: S, R, Tadapt , Yseen ← ∅
+
+2: for b = 1 , . . . , H do 
+
+3: Ab ← { y : ( x, y ) ∈ D tr  
+
+> b
+
+}
+
+4: ∆b ← LoRAInit() if b = 1 ; otherwise ∆b ← (b − 1) −1 P 
+
+> j<b
+
+∆j
+
+5: ϕb ← ψ
+
+6: for e = 1 , . . . , E adapt do 
+
+7: for each minibatch B ⊂ D tr  
+
+> b
+
+do 
+
+8: hi ← fθ+∆ b (xi), (xi, y i) ∈ B 
+
+9: (∆ b, ψ ) ← Update ∆b,ψ 
+
+1
+
+|B| 
+
+X
+
+> i∈B
+
+CE  gψ (hi) + mAb , y i
+
+
+
+10: ϕb ← βϕ b + (1 − β)ψ
+
+11: end for 
+
+12: end for 
+
+13: Freeze ∆b
+
+14: for c ∈ A b do 
+
+15: Store Sb,c = ( μb,c , ν b,c ) from fθ+∆ b (x) with y = c
+
+16: Store Rb,c = ( μref 
+
+> b,c
+
+, ν ref  
+
+> b,c
+
+, n b,c ) from fθ (x) with y = c
+
+17: end for 
+
+18: Yseen ← Y seen ∪ A b
+
+19: for e = 1 , . . . , E con do 
+
+20: ˜hj,c,k ← μj,c + ξk ⊙ √νj,c , ξk ∼ N (0 , I )
+
+21: eD≤b ←
+
+n
+
+(˜hj,c,k , c ) : j ≤ b, c ∈ A j , k ≤ Ksyn 
+
+o
+
+22: Lcon ← 1
+
+| eD≤b|
+
+X 
+
+> (˜h, ˜y)∈eD≤b
+
+CE 
+
+
+
+gψ (˜h) + mYseen , ˜y
+
+
+
+23: ψ ← Update ψ (Lcon )
+
+24: end for 
+
+25: Tadapt ← T adapt ∪ { b}
+
+26: end for 
+
+27: return {∆b, g ϕb }b∈T adapt , g ψ , S, R
+
+16 From Generalization to Adaptation 
+
+Algorithm S2 ROSA task-free inference 
+
+Require: Test sample x; fθ ; gψ ; {∆b, g ϕb }b∈T adapt ; reference statistics R; top-k value k; total block count B; dataset-level label space Y; numerical floors εr , ε s > 0
+
+Ensure: Prediction ˆy
+
+1: z ← fθ (x)
+
+2: for b ∈ T adapt do 
+
+3: for c ∈ A b do 
+
+4: ˜νref  
+
+> b,c,d
+
+← max( νref 
+
+> b,c,d
+
+, ε r )
+
+5: ℓb,c ← − 12
+
+X
+
+> d
+
+" (zd − μref 
+
+> b,c,d
+
+)2
+
+˜νref 
+
+> b,c,d
+
++ log ˜ νref 
+
+> b,c,d
+
+#
+
+6: end for 
+
+7: sb ← log X
+
+> c∈A b
+
+exp( ℓb,c ) − log |A b|
+
+8: end for 
+
+9: ¯sb ← sb − mean j∈T adapt sj
+
+max 
+
+
+
+std j∈T adapt sj , ε s
+
+
+
+10: Kk (x) ← TopK b∈T adapt (¯ sb, k )
+
+11: αb ← softmax b∈K k (x)
+
+√B
+
+2 ¯sb
+
+!
+
+12: q ← 0
+
+13: for b ∈ K k (x) do 
+
+14: hb ← fθ+∆ b (x)
+
+15: pon  
+
+> b
+
+← softmax  gψ (hb)
+
+16: pema  
+
+> b
+
+← softmax  gϕb (hb)
+
+17: rb,c ← max 
+
+
+
+pon 
+
+> b,c
+
+, p ema 
+
+> b,c
+
+
+
+, c ∈ Y 
+
+18: q ← q + αbrb
+
+19: end for 
+
+20: return ˆy = arg max c∈Y qc
+
+D. Additional Continual-Learning Metrics 
+
+Future BAcc measures adaptation to the next block. The following metrics test whether this adaptation comes at the expense of earlier blocks and how much it adds to the pretrained model. Besides Future BAcc, we report gain over the frozen pretrained model, forgetting, and backward transfer (BWT). For a rolling origin, gain is the difference between the adapted model’s Future BAcc and the frozen model’s Future BAcc on the same future block. Let Rj,t denote the balanced accuracy on an earlier history block j after update t. Forgetting is 
+
+1
+
+|H| 
+
+X
+
+> j∈H
+
+
+
+max   
+
+> τ≤t
+
+Rj,τ − Rj,t 
+
+
+
+,
+
+and BWT is 1
+
+|H| 
+
+X
+
+> j∈H
+
+(Rj,t − Rj,j ) ,
+
+where Rj,j is measured immediately after learning block j. Tab. S5 equally averages each metric over the nine dataset– granularity settings. ROSA provides the highest causal Future BAcc and the largest gain over the frozen model ( 0.3166 
+
+versus at most 0.2752 ), together with the lowest forgetting ( 0.0341 versus 0.0469 –0.1572 ). ROSA therefore improves on future blocks without trading away earlier ones. LwF has the highest BWT, but its substantially lower Future BAcc exposes a stability–plasticity imbalance: retaining earlier behavior alone does not imply effective adaptation to future blocks. 17 From Generalization to Adaptation  
+
+> Table S5. Additional continual-learning metrics, equally averaged over the nine dataset–granularity settings. Future BAcc, gain over the frozen backbone, and BWT are higher-is-better; forgetting is lower-is-better. Joint has no sequential forgetting or frozen-reference comparison under its offline pooled-prefix protocol, so these entries are marked with a dash.
+
+Method Future BAcc ↑ Gain ↑ Forgetting ↓ BWT ↑
+
+Joint 0.5536 – – –EWC 0.4801 0.2752 0.1382 -0.1241 LwF 0.4132 0.2082 0.0469 0.0290 
+
+Head-Only 0.4662 0.2456 0.1485 -0.1337 O-LoRA 0.4621 0.2571 0.1484 -0.1344 InfLoRA 0.4692 0.2486 0.1466 -0.1328 LoRA-Sub 0.4641 0.2591 0.1449 -0.1310 SeqLoRA 0.4635 0.2586 0.1463 -0.1316 SD-LoRA 0.4028 0.1823 0.1572 -0.1499 KeepLoRA 0.4767 0.2562 0.1342 -0.1308 HiDe-LoRA 0.4212 0.2162 0.1239 -0.1121 RanPAC 0.4868 0.2551 0.1020 -0.0106 
+
+ROSA (Ours) 0.5215 0.3166 0.0341 -0.0066 
+
+Discussion. The two ends of Tab. S5 correspond to the two requirements of ROSA. The largest gain over the frozen model reflects the plasticity of block-wise adaptation (Sect. 4.2), and the lowest forgetting reflects the stability of statistic-based consolidation (Sect. 4.3). Methods that score well on only one side, such as LwF on BWT, do not reach the Future BAcc of ROSA, which shows that both requirements must be met at the same time. 
+
+E. Additional Comparisons and Deployment Analyses 
+
+This section tests the main results further: robustness to the scoring rule (E.1), alternatives outside continual learning (E.2), the accuracy of task-free retrieval (E.3), adaptation without resets (E.4), and cost and privacy (E.5). 
+
+E.1. Unfiltered Evaluation 
+
+Seen-conditioned filtering affects only ISRUC, so this check is needed only there. Tab. S6 scores all future samples, including those whose labels are absent from the causal prefix. Such classes lower all causal methods alike, and ROSA remains ahead of the strongest causal baseline at every granularity, by 2.09, 1.05, and 1.71 pp for tb6, tb8, and tb10. The filter therefore does not drive the ranking. The advantage reported in Tab. 1 thus reflects adaptation, not the scoring rule.  
+
+> Table S6. Unfiltered Future BAcc on ISRUC, computed on all future samples. The baseline row is the strongest causal baseline for each granularity under the same label mask and exactly the same set of scored future samples.
+
+Method tb6 tb8 tb10 Strongest baseline 0.5920 0.5819 0.5704 ROSA 0.6129 0.5924 0.5875 E.2. Comparison Beyond CL Baselines 
+
+The main comparison uses CL methods. A natural question is whether simpler EEG practice, raw replay, or domain-incremental selection would suffice for continual within-subject adaptation. 
+
+Classic EEG Adaptation. Head-Only and SeqLoRA already correspond to two standard practices, namely classifier recalibration and per-session supervised fine-tuning. Tab. S7 adds classic within-subject EEG adaptation on the class-imbalanced ISRUC streams. Euclidean alignment (He & Wu, 2020) re-centers the EEG covariance, and adaptive channel normalization standardizes each channel. Both are estimated causally from the observed blocks and combined with Head-Only or SeqLoRA. Recent-block recalibration retrains the classifier on the latest block only. Alignment and normalization correct marginal shift, but they keep a single decision rule and cannot recall the rule of an earlier regime. The best of them 18 From Generalization to Adaptation 
+
+still stays 3.8 pp below ROSA, and recalibration on the latest block performs worst because it discards all earlier blocks of the subject. These results support the motivation of Sect. 3. Within-subject drift is not only a marginal shift that alignment can remove, but a sequence of regimes that must be retained and retrieved.  
+
+> Table S7. Classic within-subject EEG adaptation on ISRUC. Each entry is the mean Future BAcc over tb6, tb8, and tb10.
+
+Method Future BAcc Euclidean alignment + Head-Only 0.5598 Euclidean alignment + SeqLoRA 0.5542 Channel normalization + Head-Only 0.5422 Most-recent-block recalibration 0.4494 ROSA 0.5979 Raw Replay. Experience replay keeps a fraction of the raw history samples and trains on them together with each new block. With buffers of 5%, 10%, and 25% of the raw history, it matches ROSA only at 25%, which corresponds to 6–22 MB of raw EEG. ROSA reaches this accuracy while storing no raw EEG, which matters for privacy and for wearable devices that cannot retain long recordings across many sessions of the same individual user. 
+
+Domain-Incremental Selection. An S-Prompts-style baseline (Wang et al., 2022) trains one LoRA per block and selects a block at test time by class-agnostic K-means prototypes. It obtains 0.4510 over the nine settings, compared with 0.5215 for ROSA. In our setting, all blocks share the same labels while their features drift, so class-agnostic prototypes mix class and block variation. ROSA scores each block by class-conditioned statistics and separates both. 
+
+Single Adapter. A single-adapter SeqLoRA with the same consolidation and EMA head reaches 0.5096 , below the 0.5137 
+
+of ROSA without the router. One slot per block helps beyond consolidation and the head ensemble. 
+
+E.3. Router Diagnostics 
+
+For samples of history blocks, the true source block is known. We route these samples exactly as at test time and count how often the top-1 block equals the source. On ISRUC, the router selects the source block with 94.05%, 94.79%, and 95.62% top-1 accuracy on tb6, tb8, and tb10 (94.82% on average). Accuracy even rises at finer granularity, although more blocks compete. The class-conditioned reference statistics therefore separate temporal regimes well, and block-specific snapshots are retrieved reliably without access to any block identity at test time. This supports Sect. 4.4, which locates temporal regimes in a frozen reference space that stays stable as the adapters change. 
+
+E.4. Adaptation without Resets 
+
+The rolling-origin protocol resets the model at every origin. To test adaptation along the full timeline, we run ROSA test-then-train over all blocks of each subject without resets. Each block is first used as the future block for the model trained on all earlier blocks and is then learned, so the number of slots grows with the timeline. Future BAcc is 0.3693 , 0.5854 , and 
+
+0.5899 on BCI2a, ISRUC, and HMC. These values stay close to the rolling-origin means of 0.3906 , 0.5979 , and 0.5760 ,and HMC even improves with the longer history. Persistent memory grows linearly by 2.34, 5.43–5.92, and 3.62–4.01 MB per block, respectively, because each block adds one slot, one head snapshot, and its statistics. ROSA thus extends beyond the fixed windows of the benchmark and remains practical over a full recording timeline. 
+
+E.5. Latency and Privacy Latency. ROSA needs one reference pass and k adapter passes per sample. Its inference latency is 2.22 ms per EEG epoch, which is three orders of magnitude below the 4 s and 30 s windows of the datasets and suits online use. Using k = 1 reduces the cost from three to two Head-Only passes for only a 0.12 pp drop in Future BAcc (Tab. S13). 
+
+Privacy. Each stored block–class statistic averages 17.2, 29.3, and 30.7 segments on BCI2a, ISRUC, and HMC, so no individual segment is stored. ROSA is also compatible with differential-privacy noise. Adding Gaussian noise to the statistics on BCI2a tb10 with noise multipliers 2, 4, and 8 gives Future BAcc of 0.3757 , 0.3775 , and 0.3724 , within 1.5 pp of the 0.3870 obtained without noise. Together with the latency results, this shows that ROSA suits personalized deployment without storing raw EEG, which is the central constraint of the setting in Sect. 3. 19 From Generalization to Adaptation 
+
+F. Detailed Component Analysis 
+
+F.1. Independent Component Ablations 
+
+Tab. S8 defines each intervention using the reader-facing component names from the main paper. Every row is an independent ablation of Full ROSA: exactly one component changes and all other settings remain fixed. 
+
+Table S8. Definitions of the independent ROSA ablations. All non-targeted components and optimization settings are unchanged. 
+
+Variant Intervention 
+
+Full ROSA Complete model used in the main comparison. w/o Warm Start Each new LoRA slot keeps its standard initialization instead of using the causal mean of previous slots. w/o Router Bypass distribution-guided soft routing and use the latest causally available adapter slot for every sample. w/o Head Ensemble Remove the block-specific EMA head and predict with the consolidated online head only. w/o Consolidation Disable statistic-based head consolidation after each block; the shared head is updated only during block adaptation. Each variant removes the mechanism behind one design claim of Sect. 4. Warm Start concerns the initialization of new slots for plasticity (Sect. 4.2), Consolidation concerns stability without raw EEG (Sect. 4.3), and the Router and the Head Ensemble together realize the task-free retrieval of block-specific snapshots (Sect. 4.4). Tab. S9 expands the dataset-mean table in the main paper into all nine dataset–granularity settings. Full ROSA has the best overall average. Removing the Head Ensemble and Consolidation causes the largest average reductions, followed by the Router and Warm Start. These effects are systematic rather than driven by a single setting. Removing the Head Ensemble or Consolidation lowers performance in all nine settings, and removing the Router in eight of nine. 
+
+Dataset Patterns. The components matter most where their mechanism is needed. Removing the Head Ensemble hurts ISRUC most, by 3.15 pp, which indicates that block-specific decision rules are important when sleep-stage distributions shift between blocks. Removing Consolidation hurts HMC most, by 2.81 pp, where earlier blocks are otherwise overwritten by later ones. Warm Start also helps mainly on HMC, by 1.16 pp, where new slots reuse earlier ones. 
+
+Table S9. Full component ablation by dataset and temporal granularity. Each cell reports the mean ± standard deviation across five seeds after subject-macro averaging within each seed. Each variant changes one component of Full ROSA; higher Future BAcc is better.                                                                                                                                                         
+
+> Setting BCI2a ISRUC HMC Overall
+> tb6 tb8 tb10 tb6 tb8 tb10 tb6 tb8 tb10 Full ROSA 0.399 ±0.006 0.386 ±0.002 0.387 ±0.003 0.621 ±0.017 0.596 ±0.020 0.577 ±0.013 0.587 ±0.008 0.578 ±0.009 0.563 ±0.008 0.5215
+> w/o Warm Start 0.398 ±0.003 0.383 ±0.007 0.391 ±0.005 0.621 ±0.028 0.589 ±0.015 0.579 ±0.010 0.572 ±0.014 0.560 ±0.011 0.562 ±0.009 0.5170 w/o Router 0.398 ±0.006 0.374 ±0.005 0.384 ±0.004 0.619 ±0.019 0.592 ±0.020 0.568 ±0.019 0.566 ±0.004 0.559 ±0.015 0.564 ±0.011 0.5137 w/o Head Ensemble 0.394 ±0.004 0.373 ±0.008 0.378 ±0.005 0.593 ±0.019 0.558 ±0.009 0.548 ±0.010 0.554 ±0.011 0.562 ±0.013 0.550 ±0.005 0.5012 w/o Consolidation 0.389 ±0.002 0.375 ±0.006 0.387 ±0.005 0.605 ±0.021 0.588 ±0.009 0.546 ±0.008 0.561 ±0.008 0.533 ±0.004 0.550 ±0.016 0.5038
+
+F.2. Single-Component Additions 
+
+The independent removals start from the complete model. To show what each major component contributes to a weaker common base, Tab. S10 instead adds the Router, Head Ensemble, or Consolidation individually. The base retains block-wise LoRA adaptation and Causal Warm Start, but excludes all three tested components. Consolidation adds 2.18 pp and the Head Ensemble 1.22 pp to the base. The Router adds less on its own because, without block-specific heads, it can only choose among adapters that share one head. Its main role appears once snapshots exist, as the interaction removals below show. Because the gain from a component depends on which other components are active, these addition effects should not be summed to predict the overall score of the full ROSA model. Adding the Head Ensemble improves all nine settings and adding Consolidation improves eight of nine, so both mechanisms help even on a weak base. This supports their roles as the main sources of the gains claimed in the main paper for both plasticity and stability. 20 From Generalization to Adaptation 
+
+Table S10. Single-component additions to the same base adaptation pipeline. The base retains block-wise LoRA adaptation and causal warm start, but excludes routing, the temporal head ensemble, and statistic-based head consolidation. Higher Future BAcc is better. 
+
+Setting BCI2a ISRUC HMC Overall 
+
+tb6 tb8 tb10 tb6 tb8 tb10 tb6 tb8 tb10 Base adaptation 0.378 ± 0.004 0.364 ± 0.005 0.372 ± 0.002 0.568 ± 0.031 0.551 ± 0.016 0.511 ± 0.014 0.534 ± 0.017 0.492 ± 0.010 0.514 ± 0.021 0.4761 Base + Router 0.381 ± 0.004 0.365 ± 0.007 0.377 ± 0.006 0.568 ± 0.029 0.556 ± 0.015 0.508 ± 0.014 0.532 ± 0.012 0.508 ± 0.007 0.522 ± 0.020 0.4797 Base + Head Ensemble 0.385 ± 0.003 0.367 ± 0.010 0.380 ± 0.006 0.589 ± 0.027 0.571 ± 0.010 0.531 ± 0.010 0.543 ± 0.013 0.506 ± 0.009 0.522 ± 0.017 0.4883 Base + Consolidation 0.395 ± 0.006 0.370 ± 0.006 0.371 ± 0.002 0.597 ± 0.012 0.559 ± 0.014 0.542 ± 0.008 0.552 ± 0.004 0.551 ± 0.011 0.545 ± 0.004 0.4979 F.3. Interaction Removals 
+
+Tab. S11 gives the complementary removal view: combinations of Router, Head Ensemble, and Consolidation are removed from Full ROSA and reported for every dataset–granularity setting. These rows diagnose component interactions and should not be interpreted as additive effects, because the components share the same online head. 
+
+Complementary and Overlapping Components. Removing the Head Ensemble and Consolidation together costs 4.18 pp, more than the sum of their single removals (3.80 pp). Removing the Router and Consolidation together costs 3.32 pp, also more than the sum of 2.55 pp. Consolidation is therefore complementary to both other components. In contrast, removing the Router and the Head Ensemble together costs 2.36 pp, less than the sum of 2.81 pp. This overlap is expected, because the Router serves to retrieve the block-specific snapshots of the Head Ensemble. Full ROSA outperforms every two-component removal in all nine settings. The three components therefore form an integrated design, in which consolidation preserves a shared head and the router retrieves the block-specific snapshots beside it. 
+
+Table S11. Per-time-block results for the selected ROSA module ablations and interactions. The metric is future balanced accuracy; each cell reports mean ± standard deviation over seeds. The Overall column averages BCI2a, ISRUC, HMC, and tb6/tb8/tb10.                                                                                                                                                                                                            
+
+> BCI2a ISRUC HMC Overall Setting tb6 tb8 tb10 tb6 tb8 tb10 tb6 tb8 tb10 Avg. Full ROSA 0.3987 ±0.0063 0.3862 ±0.0022 0.3870 ±0.0031 0.6210 ±0.0173 0.5958 ±0.0202 0.5769 ±0.0130 0.5866 ±0.0077 0.5783 ±0.0087 0.5632 ±0.0080 0.5215
+> Single-module removal
+> w/o Warm Start 0.3975 ±0.0033 0.3829 ±0.0069 0.3907 ±0.0049 0.6214 ±0.0277 0.5887 ±0.0151 0.5789 ±0.0100 0.5719 ±0.0141 0.5597 ±0.0115 0.5617 ±0.0085 0.5170 w/o Router 0.3980 ±0.0061 0.3738 ±0.0045 0.3837 ±0.0040 0.6189 ±0.0185 0.5924 ±0.0199 0.5681 ±0.0187 0.5656 ±0.0036 0.5590 ±0.0149 0.5639 ±0.0110 0.5137 w/o Head Ensemble 0.3940 ±0.0037 0.3729 ±0.0075 0.3783 ±0.0052 0.5927 ±0.0195 0.5582 ±0.0092 0.5483 ±0.0098 0.5540 ±0.0105 0.5623 ±0.0131 0.5502 ±0.0049 0.5012 w/o Consolidation 0.3891 ±0.0024 0.3749 ±0.0060 0.3868 ±0.0054 0.6052 ±0.0206 0.5879 ±0.0091 0.5461 ±0.0078 0.5606 ±0.0083 0.5329 ±0.0042 0.5504 ±0.0160 0.5038
+> Pairwise and higher-order interaction removal
+> w/o Router + Head Ensemble 0.3947 ±0.0057 0.3699 ±0.0058 0.3708 ±0.0024 0.5970 ±0.0117 0.5592 ±0.0142 0.5419 ±0.0077 0.5516 ±0.0041 0.5506 ±0.0109 0.5452 ±0.0036 0.4979 w/o Router + Consolidation 0.3854 ±0.0029 0.3672 ±0.0098 0.3795 ±0.0056 0.5891 ±0.0272 0.5709 ±0.0098 0.5314 ±0.0099 0.5429 ±0.0128 0.5060 ±0.0086 0.5218 ±0.0174 0.4883 w/o Head Ensemble + Consolidation 0.3810 ±0.0038 0.3651 ±0.0073 0.3773 ±0.0060 0.5681 ±0.0291 0.5560 ±0.0151 0.5078 ±0.0143 0.5316 ±0.0122 0.5083 ±0.0075 0.5224 ±0.0197 0.4797 w/o Router + Head Ensemble + Consolidation 0.3783 ±0.0036 0.3644 ±0.0055 0.3725 ±0.0025 0.5682 ±0.0305 0.5506 ±0.0163 0.5114 ±0.0136 0.5336 ±0.0169 0.4917 ±0.0096 0.5143 ±0.0209 0.4761
+
+G. Detailed Hyperparameter Sensitivity 
+
+Tabs. S12 to S15 report the complete sensitivity sweeps. Each cell first averages subjects within a seed and then reports the mean and standard deviation across five seeds. Bold denotes the best tested value in a column. 
+
+Robustness. Every tested value of every hyperparameter, including the extremes r = 1 and β = 1 , keeps the overall mean above the 0.4956 of the strongest causal baseline. The advantage of ROSA in Tab. 1 thus needs no tuning. 
+
+LoRA Rank. All ranks from r = 1 to r = 16 reach overall means between 0.5174 and 0.5215, and even r = 1 is only 0.41 pp below the default r = 8 . The advantage of ROSA therefore does not come from adapter capacity. 
+
+Table S12. Detailed LoRA-rank sensitivity. The reported configuration uses r = 8 . Each cell is a five-seed mean ± standard deviation. 
+
+Setting BCI2a ISRUC HMC Overall 
+
+tb6 tb8 tb10 tb6 tb8 tb10 tb6 tb8 tb10 
+
+r = 1 0.395 ± 0.007 0.381 ± 0.003 0.385 ± 0.002 0.613 ± 0.015 0.581 ± 0.014 0.569 ± 0.019 0.589 ± 0.015 0.573 ± 0.008 0.570 ± 0.009 0.5174 
+
+r = 2 0.402 ± 0.005 0.380 ± 0.003 0.388 ± 0.005 0.607 ± 0.025 0.592 ± 0.018 0.561 ± 0.016 0.584 ± 0.019 0.576 ± 0.012 0.576 ± 0.015 0.5185 
+
+r = 4 0.400 ± 0.005 0.376 ± 0.011 0.387 ± 0.007 0.615 ± 0.022 0.592 ± 0.011 0.582 ± 0.011 0.580 ± 0.011 0.573 ± 0.005 0.554 ± 0.011 0.5177 
+
+r = 8 0.399 ± 0.006 0.386 ± 0.002 0.387 ± 0.003 0.621 ± 0.017 0.596 ± 0.020 0.577 ± 0.013 0.587 ± 0.008 0.578 ± 0.009 0.563 ± 0.008 0.5215 
+
+r = 16 0.400 ± 0.005 0.387 ± 0.004 0.389 ± 0.004 0.602 ± 0.027 0.602 ± 0.009 0.572 ± 0.017 0.568 ± 0.009 0.582 ± 0.007 0.572 ± 0.019 0.5194 
+
+Routing Top-k. All tested values of k lie within 0.27 pp, with k = 2 best and k = 1 close behind. Larger k slightly hurts by 21 From Generalization to Adaptation 
+
+mixing in less relevant adapters from blocks whose regime differs from the test sample. 
+
+Table S13. Detailed routing top-k sensitivity. The reported configuration uses k = 2 . Each cell is a five-seed mean ± standard deviation. 
+
+Setting BCI2a ISRUC HMC Overall 
+
+tb6 tb8 tb10 tb6 tb8 tb10 tb6 tb8 tb10 
+
+k = 1 0.399 ± 0.007 0.388 ± 0.003 0.387 ± 0.004 0.618 ± 0.015 0.591 ± 0.023 0.574 ± 0.015 0.588 ± 0.007 0.579 ± 0.013 0.558 ± 0.009 0.5203 
+
+k = 2 0.399 ± 0.006 0.386 ± 0.002 0.387 ± 0.003 0.621 ± 0.017 0.596 ± 0.020 0.577 ± 0.013 0.587 ± 0.008 0.578 ± 0.009 0.563 ± 0.008 0.5215 
+
+k = 3 0.397 ± 0.006 0.384 ± 0.005 0.387 ± 0.004 0.616 ± 0.018 0.595 ± 0.020 0.572 ± 0.010 0.580 ± 0.011 0.574 ± 0.008 0.564 ± 0.005 0.5189 
+
+k = 4 0.398 ± 0.006 0.383 ± 0.004 0.388 ± 0.003 0.616 ± 0.017 0.594 ± 0.022 0.570 ± 0.009 0.580 ± 0.012 0.576 ± 0.010 0.564 ± 0.004 0.5188 All contexts 0.398 ± 0.006 0.384 ± 0.005 0.387 ± 0.003 0.616 ± 0.017 0.593 ± 0.022 0.569 ± 0.009 0.580 ± 0.012 0.574 ± 0.009 0.565 ± 0.004 0.5184 
+
+EMA Weight. All values β ≤ 0.9 form a plateau between 0.5193 and 0.5229. Values β ≥ 0.99 drop to 0.5022–0.5065, mostly on the sleep datasets. With β = 1 , the snapshot never moves away from the head at the start of the block and thus carries no information about the block itself. This drop confirms that the snapshot must capture the current block. 
+
+Table S14. Detailed EMA-weight sensitivity for the temporal head ensemble across the nine dataset–granularity settings. The reported configuration uses β = 0 .9. Each cell is a five-seed mean ± standard deviation, and bold marks the best setting per column. 
+
+Setting BCI2a ISRUC HMC Overall 
+
+tb6 tb8 tb10 tb6 tb8 tb10 tb6 tb8 tb10 
+
+β = 0 0.398 ± 0.006 0.382 ± 0.004 0.387 ± 0.002 0.623 ± 0.021 0.586 ± 0.019 0.577 ± 0.013 0.581 ± 0.007 0.579 ± 0.008 0.560 ± 0.012 0.5193 
+
+β = 0 .1 0.398 ± 0.006 0.383 ± 0.004 0.386 ± 0.002 0.622 ± 0.021 0.587 ± 0.019 0.577 ± 0.013 0.582 ± 0.007 0.579 ± 0.008 0.561 ± 0.012 0.5194 
+
+β = 0 .2 0.398 ± 0.007 0.383 ± 0.005 0.386 ± 0.002 0.619 ± 0.022 0.587 ± 0.019 0.578 ± 0.013 0.583 ± 0.007 0.579 ± 0.008 0.562 ± 0.012 0.5195 
+
+β = 0 .3 0.399 ± 0.006 0.383 ± 0.004 0.388 ± 0.003 0.618 ± 0.020 0.589 ± 0.019 0.578 ± 0.014 0.584 ± 0.007 0.579 ± 0.009 0.563 ± 0.012 0.5199 
+
+β = 0 .4 0.398 ± 0.006 0.383 ± 0.004 0.388 ± 0.004 0.620 ± 0.020 0.590 ± 0.019 0.579 ± 0.016 0.585 ± 0.006 0.580 ± 0.009 0.564 ± 0.012 0.5208 
+
+β = 0 .5 0.398 ± 0.006 0.383 ± 0.004 0.388 ± 0.005 0.623 ± 0.016 0.591 ± 0.020 0.578 ± 0.015 0.587 ± 0.006 0.581 ± 0.008 0.566 ± 0.012 0.5217 
+
+β = 0 .6 0.398 ± 0.006 0.384 ± 0.004 0.388 ± 0.004 0.623 ± 0.015 0.592 ± 0.019 0.578 ± 0.015 0.587 ± 0.007 0.581 ± 0.009 0.566 ± 0.013 0.5220 
+
+β = 0 .7 0.399 ± 0.006 0.383 ± 0.003 0.388 ± 0.005 0.623 ± 0.015 0.594 ± 0.019 0.578 ± 0.015 0.589 ± 0.008 0.581 ± 0.009 0.567 ± 0.011 0.5224 
+
+β = 0 .8 0.399 ± 0.005 0.384 ± 0.004 0.389 ± 0.005 0.624 ± 0.015 0.596 ± 0.020 0.580 ± 0.015 0.589 ± 0.006 0.579 ± 0.012 0.567 ± 0.010 0.5229 
+
+β = 0 .85 0.399 ± 0.006 0.384 ± 0.003 0.388 ± 0.004 0.625 ± 0.014 0.597 ± 0.020 0.579 ± 0.014 0.587 ± 0.006 0.578 ± 0.010 0.565 ± 0.009 0.5224 
+
+β = 0 .9 0.399 ± 0.006 0.386 ± 0.002 0.387 ± 0.003 0.621 ± 0.017 0.596 ± 0.020 0.577 ± 0.013 0.587 ± 0.008 0.578 ± 0.009 0.563 ± 0.008 0.5215 
+
+β = 0 .99 0.397 ± 0.009 0.380 ± 0.004 0.383 ± 0.002 0.611 ± 0.016 0.564 ± 0.017 0.552 ± 0.012 0.556 ± 0.010 0.564 ± 0.010 0.552 ± 0.004 0.5065 
+
+β = 0 .999 0.394 ± 0.007 0.379 ± 0.004 0.382 ± 0.002 0.602 ± 0.018 0.559 ± 0.017 0.548 ± 0.011 0.551 ± 0.009 0.562 ± 0.010 0.546 ± 0.002 0.5027 
+
+β = 1 0.394 ± 0.006 0.379 ± 0.003 0.382 ± 0.002 0.600 ± 0.018 0.559 ± 0.016 0.548 ± 0.011 0.551 ± 0.009 0.561 ± 0.010 0.546 ± 0.002 0.5022 
+
+Synthetic Features. All tested Ksyn give overall means between 0.5152 and 0.5231, well above the 0.4956 of the strongest causal baseline. Consolidation thus needs no careful tuning of the pseudo-feature budget. 
+
+Table S15. Sensitivity to the synthetic-feature count per block–class distribution across the nine dataset–granularity settings. The reported configuration uses Ksyn = 64 . Each cell is a five-seed mean ± standard deviation, and bold marks the best setting per column. 
+
+Setting BCI2a ISRUC HMC Overall 
+
+tb6 tb8 tb10 tb6 tb8 tb10 tb6 tb8 tb10 
+
+Ksyn = 16 0.398 ± 0.005 0.381 ± 0.006 0.388 ± 0.004 0.622 ± 0.025 0.611 ± 0.019 0.580 ± 0.015 0.593 ± 0.011 0.576 ± 0.009 0.558 ± 0.025 0.5231 
+
+Ksyn = 32 0.400 ± 0.010 0.384 ± 0.008 0.388 ± 0.009 0.612 ± 0.013 0.596 ± 0.008 0.564 ± 0.008 0.583 ± 0.013 0.567 ± 0.018 0.561 ± 0.009 0.5172 
+
+Ksyn = 48 0.399 ± 0.004 0.383 ± 0.006 0.389 ± 0.006 0.617 ± 0.018 0.600 ± 0.016 0.572 ± 0.006 0.593 ± 0.005 0.575 ± 0.006 0.566 ± 0.016 0.5216 
+
+Ksyn = 64 0.399 ± 0.006 0.386 ± 0.002 0.387 ± 0.003 0.621 ± 0.017 0.596 ± 0.020 0.577 ± 0.013 0.587 ± 0.008 0.578 ± 0.009 0.563 ± 0.008 0.5215 
+
+Ksyn = 80 0.402 ± 0.007 0.382 ± 0.008 0.390 ± 0.003 0.614 ± 0.019 0.597 ± 0.020 0.577 ± 0.012 0.577 ± 0.018 0.578 ± 0.008 0.566 ± 0.009 0.5204 
+
+Ksyn = 96 0.395 ± 0.007 0.378 ± 0.009 0.389 ± 0.004 0.599 ± 0.010 0.578 ± 0.019 0.574 ± 0.013 0.592 ± 0.024 0.578 ± 0.009 0.567 ± 0.010 0.5166 
+
+Ksyn = 112 0.398 ± 0.007 0.384 ± 0.007 0.387 ± 0.005 0.603 ± 0.005 0.586 ± 0.022 0.570 ± 0.009 0.588 ± 0.021 0.571 ± 0.007 0.550 ± 0.009 0.5152 
+
+Ksyn = 128 0.396 ± 0.007 0.388 ± 0.009 0.391 ± 0.005 0.628 ± 0.024 0.591 ± 0.012 0.579 ± 0.011 0.577 ± 0.025 0.575 ± 0.007 0.555 ± 0.013 0.5199 
+
+Defaults. The default LoRA rank r = 8 and routing value k = 2 achieve the best overall averages. Moderate EMA weights form a broad plateau, with β = 0 .8 obtaining the highest mean and the reported β = 0 .9 remaining close. Very slow EMA updates ( β ≥ 0.99 ) consistently reduce performance on the sleep-staging datasets. The synthetic-feature sweep is non-monotonic: Ksyn = 16 gives the highest overall mean, while the reported Ksyn = 64 is within 0.0016 . Consequently, the reported configuration should be interpreted as a fixed robust setting rather than the per-dataset optimum of every sweep. 22 From Generalization to Adaptation 
+
+H. Additional Loss-Landscape Visualizations 
+
+The landscapes perturb only the parameters that each method learns. For ROSA, these are the adapters of the seen slots and the online head. For RanPAC, whose optimizer-visible parameter count is zero, they are the weights of its closed-form ridge head. Each landscape averages 10 pairs of random directions, and each direction is norm-matched per tensor rather than filter-normalized. Tab. S16 lists the Hessian traces of the HMC case in the main paper. Figs. S1 and S2 provide the corresponding BCI2a and ISRUC visualizations generated with the same procedure. Each panel plots the loss on a two-dimensional slice around the learned solution, marked by the red star, with colors on a logarithmic scale. The top row uses the history blocks and the bottom row the future block. A low value at the star surrounded by a wide low-loss basin indicates a flat optimum. ROSA attains the lowest history loss on both datasets (0.0072 and 0.0028) and the lowest future loss on ISRUC, so its solutions fit both the earlier and the upcoming blocks well. 
+
+Discussion. On BCI2a (Fig. S1), the history loss of ROSA is 0.0072, compared with 1.18–3.05 for the baselines, and its future loss of 1.60 is far below the 5.77 of KeepLoRA and the 13.95 of HiDe-LoRA. On ISRUC (Fig. S2), ROSA reaches 0.0028 on history and 0.60 on the future block, compared with 1.05–19.19 and 1.27–117.79 for the baselines. Its panels stay dark over most of the slice, so the loss changes little under perturbation. The Hessian traces in Tab. S16 quantify this for HMC. ROSA has traces of 769 and 675, whereas the baselines reach 1,366–4,342. The low history loss matches the stability claim of Sect. 4.3, since consolidation keeps earlier blocks well fitted without raw EEG. The low future loss matches the plasticity claim of Sect. 4.2, since adaptation transfers to the next unseen block.  
+
+> Table S16. Hessian traces for the HMC loss landscapes in Fig. 6. Lower traces indicate flatter local curvature.
+
+Loss ROSA KeepLoRA HiDe-LoRA RanPAC 
+
+History 769 4,060 4,342 1,474 Future 675 4,130 1,366 1,665   
+
+> Figure S1. Loss landscapes on BCI2a tb10 (subject A09, seed 2024, fourth rolling origin). Rows show history and future losses, and columns compare ROSA with the baselines of Fig. 6.
+> Figure S2. Loss landscapes on ISRUC tb10 (subject sub25, seed 2024, fourth rolling origin). Rows, columns, and perturbation scale follow Fig. S1, and ROSA again attains the lowest losses.
+
+23

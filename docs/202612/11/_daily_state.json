@@ -1,0 +1,57 @@
+{
+  "date": "20261211",
+  "date_label": "",
+  "generated_at": "2026-12-11 01:25:39 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.14667v1",
+      "route": "202612/11/2612.14667v1-enhancing-multimodal-emotion-recognition-with-swin-transformers-and-dynamic-weighted-gating-for-federated-learning-on-edge-devices",
+      "title": "Enhancing Multimodal Emotion Recognition with Swin Transformers and Dynamic Weighted Gating for Federated Learning on Edge Devices",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "eeg-emotion"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "使用EEG-音视频数据集进行多模态情感识别",
+      "first_seen_at": "2026-12-11 01:25:39 UTC",
+      "updated_at": "2026-12-11 01:25:39 UTC"
+    },
+    {
+      "paper_id": "2612.12559v1",
+      "route": "202612/11/2612.12559v1-quantifying-neurophysiological-interpretations-of-decoding-models-for-eeg-based-brain-computer-interfaces",
+      "title": "Quantifying Neurophysiological Interpretations of Decoding Models for EEG-Based Brain-Computer Interfaces",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "bci-emotion"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "定量检验EEG解码器是否依赖脑区、频带、时间窗的神经生理先验",
+      "first_seen_at": "2026-12-11 01:25:39 UTC",
+      "updated_at": "2026-12-11 01:25:39 UTC"
+    },
+    {
+      "paper_id": "2612.12572v1",
+      "route": "202612/11/2612.12572v1-from-generalization-to-adaptation-rolling-origin-subject-specific-continual-learning-for-eeg-foundation-models",
+      "title": "From Generalization to Adaptation: Rolling-Origin Subject-Specific Continual Learning for EEG Foundation Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "eeg-emotion"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "研究EEG基础模型的跨被试泛化与被试内持续适配",
+      "first_seen_at": "2026-12-11 01:25:39 UTC",
+      "updated_at": "2026-12-11 01:25:39 UTC"
+    }
+  ]
+}

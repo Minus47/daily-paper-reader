@@ -1,0 +1,139 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-11T01:25:23.460222+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 2,
+    "deep_divecandidates": 0,
+    "deep_cap": 7,
+    "deep_selected": 0,
+    "quick_candidates": 3,
+    "quick_skim_target": 12,
+    "quick_selected": 3
+  },
+  "deep_dive": [],
+  "quick_skim": [
+    {
+      "id": "2612.14667v1",
+      "source": "arxiv",
+      "title": "Enhancing Multimodal Emotion Recognition with Swin Transformers and Dynamic Weighted Gating for Federated Learning on Edge Devices",
+      "abstract": "In this paper, we present a deep learning pipeline for multimodal emotion recognition that utilizes Swin Transformers and Dynamic Weighted Gating (SWIN-DWG), where the encoder's mechanism is designed sequentially to alternate between cross-attention and self-attention, thereby enhancing the ability to learn multimodal features from the EEG-AudioVideo (EAV) dataset and achieving a mean accuracy of 79.24%, which represents an 8.38% improvement over a recent pipeline. Next, we propose a non-independent and identically distributed (non-IID) multimodal data partitioning criteria, specifically for the EAV dataset. In addition, with our FedSAP framework of three methods, including FedAvg, FedBN, and FedPer, we illustrate metric improvements compared to the traditional federated learning framework in terms of multimodal learning through two simulation scenarios. Finally, another two deployment cases were conducted on four different NVIDIA edge devices to test the learning capabilities with both personalization and missing modality.",
+      "authors": [
+        "Xuan-Phuc Phan-Nguyen",
+        "Khoi Tran-Minh",
+        "Nga Ly-Tu"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG",
+        "cs.AI",
+        "cs.CV",
+        "cs.DC"
+      ],
+      "published": "2026-12-09 09:49:56+00:00",
+      "link": "https://arxiv.org/pdf/2612.14667v1",
+      "tags": [
+        "keyword:bci-emotion",
+        "keyword:eeg-emotion",
+        "query:bci-emotion",
+        "query:eeg-emotion"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "multimodal emotion recognition using the EEG-AudioVideo dataset with EEG signals",
+      "llm_evidence_cn": "使用EEG-音视频数据集进行多模态情感识别",
+      "llm_evidence": "使用EEG-音视频数据集进行多模态情感识别",
+      "canonical_evidence": "使用EEG-音视频数据集进行多模态情感识别",
+      "llm_tldr_en": "Proposes a Swin Transformer with dynamic weighted gating pipeline that alternates cross- and self-attention to fuse EEG-audio-video features for emotion recognition, reaching 79.24% accuracy and adding federated non-IID partitioning for edge deployment.",
+      "llm_tldr_cn": "针对多模态情感识别中特征融合不足与边缘部署难题，本文提出SWIN-DWG流水线，通过交替使用交叉注意力与自注意力来学习脑电、音频和视频的联合特征。在EEG-音视频数据集上取得79.24%的平均准确率，较近期方法提升8.38%。作者还设计了面向该数据集的非独立同分布划分准则，并构建FedSAP联邦框架以支持边缘设备上的隐私保护训练，为多模态情感脑机接口提供了可落地的方案。",
+      "llm_tldr": "针对多模态情感识别中特征融合不足与边缘部署难题，本文提出SWIN-DWG流水线，通过交替使用交叉注意力与自注意力来学习脑电、音频和视频的联合特征。在EEG-音视频数据集上取得79.24%的平均准确率，较近期方法提升8.38%。作者还设计了面向该数据集的非独立同分布划分准则，并构建FedSAP联邦框架以支持边缘设备上的隐私保护训练，为多模态情感脑机接口提供了可落地的方案。",
+      "llm_tags": [
+        "query:eeg-emotion"
+      ],
+      "matched_query_tag": "query:eeg-emotion",
+      "matched_query_text": "EEG-based emotion recognition using brain signals",
+      "matched_requirement_id": "req-11",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.12559v1",
+      "source": "arxiv",
+      "title": "Quantifying Neurophysiological Interpretations of Decoding Models for EEG-Based Brain-Computer Interfaces",
+      "abstract": "Attribution maps are widely used to verify whether deep-learning EEG decoders rely on expected brain regions, but this verification remains visual. Visual comparison cannot distinguish whether a decoder uses the intended physiological mechanism, an adjacent signal, or structure in the data and architecture. This study makes the verification quantitative and falsifiable. We propose the Neurophysiological Interpretability Framework for EEG-Decoders (NIFE), which quantifies whether an EEG decoder relies on a neurophysiological prior, a brain region with a frequency band or time window stated in advance. NIFE checks that recordings carry class information in that brain region, scores the decoder's attribution there against the raw input, an untrained network and a signal-matched reference, and tests whether the decoder's accuracy depends on the brain region. We evaluate NIFE on deep learning architectures (EEGNet, ATCNet, and EEG-Conformer) across three BCI paradigms: SSVEP, P300, and motor imagery (MI). The SSVEP prior held on every test. A P300 prior whose brain region is known to be misspecified failed both the attribution and dependence tests for every decoder. An MI prior misspecified in sign was flagged before training. On SSVEP, the decoder whose attribution was most concentrated on the expected brain region depended on that region least specifically. Neurophysiological grounding cannot be established from accuracy or attribution alone. Validating or comparing decoders requires attribution and dependence tests together, against references from the data and the architecture. NIFE quantifies physiological grounding, which can inform the transparency expected of EEG-based medical devices.",
+      "authors": [
+        "Param Rajpura",
+        "Yogesh Kumar Meena"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG",
+        "cs.ET",
+        "cs.HC"
+      ],
+      "published": "2026-12-08 06:36:20+00:00",
+      "link": "https://arxiv.org/pdf/2612.12559v1",
+      "tags": [
+        "keyword:bci-emotion",
+        "keyword:eeg-emotion",
+        "query:bci-emotion",
+        "query:eeg-emotion"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "quantifies whether EEG decoders rely on neurophysiological priors in brain regions, bands, time windows",
+      "llm_evidence_cn": "定量检验EEG解码器是否依赖脑区、频带、时间窗的神经生理先验",
+      "llm_evidence": "定量检验EEG解码器是否依赖脑区、频带、时间窗的神经生理先验",
+      "canonical_evidence": "定量检验EEG解码器是否依赖脑区、频带、时间窗的神经生理先验",
+      "llm_tldr_en": "Attribution maps for EEG decoders are usually only checked visually; NIFE turns this into a quantitative, falsifiable test of whether a decoder relies on a stated neurophysiological prior region, band, or time window.",
+      "llm_tldr_cn": "针对EEG解码器归因验证仅依赖视觉比对、难以判断模型是否真正依赖预期神经机制的问题，作者提出NIFE框架，定量检验解码器归因是否落在预先设定的脑区、频带或时间窗先验上。该框架把视觉比较转为可证伪的定量评估，能区分模型是利用真实生理机制还是数据与架构中的伪结构，从而提升EEG脑机接口解码器的可信度。",
+      "llm_tldr": "针对EEG解码器归因验证仅依赖视觉比对、难以判断模型是否真正依赖预期神经机制的问题，作者提出NIFE框架，定量检验解码器归因是否落在预先设定的脑区、频带或时间窗先验上。该框架把视觉比较转为可证伪的定量评估，能区分模型是利用真实生理机制还是数据与架构中的伪结构，从而提升EEG脑机接口解码器的可信度。",
+      "llm_tags": [
+        "query:bci-emotion:composite"
+      ],
+      "matched_query_tag": "query:bci-emotion:composite",
+      "matched_query_text": "Papers central to 脑机接口中混叠情感的度量解析与泛化表征：情感脑电诱发范式中的沉浸性与神经响应迟滞导致情感混叠，研究特征-标签不一致时的自适应量化检测，以及混叠评估驱动的数据贡献度发掘与模型适配。, especially work that connects or combines: affective brain-computer interface for emotion recognition using EEG signals; emotion aliasing phenomenon in EEG-based affective computing; decoding affective states from EEG signals; neural response latency in affective EEG experiments; inconsistency between EEG features and emotion labels; generalized representation learning for affective EEG; How to measure and analyze emotion aliasing in EEG based affective brain computer interfaces?; Methods for adaptive detection and quantification of mismatches between EEG features and emotion labels.; Using aliasing assessment results to discover EEG data contribution and adapt affective decoding models.; Generalizable representation learning for affective EEG decoding under emotion aliasing..",
+      "matched_requirement_id": "req-composite-bci-emotion",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2612.12572v1",
+      "source": "arxiv",
+      "title": "From Generalization to Adaptation: Rolling-Origin Subject-Specific Continual Learning for EEG Foundation Models",
+      "abstract": "Electroencephalography (EEG) foundation models have shown promising transferability across downstream decoding tasks, yet most studies focus on cross-subject generalization or static within-subject evaluation. In practice, EEG systems are often used repeatedly by the same individual, requiring sustained adaptation to temporally evolving subject-specific signals. In this work, we study multi-block within-subject EEG adaptation from a continual learning perspective. We show that preserving chronological structure is essential, as temporal disruption changes the causal evaluation structure and can overestimate practical adaptation performance. To this end, we introduce a rolling-origin benchmark for continual within-subject EEG adaptation, which preserves temporal structure and enables reproducible evaluation of fixed-label EEG decoding under within-subject temporal drift. We further propose Rolling-Origin Subject-specific Adaptation (ROSA), a continual adaptation framework for pretrained EEG encoders. ROSA combines context-specific low-rank adapters for plastic updates, a lightweight router for task-free context selection, and raw-EEG-free head consolidation for stability across blocks. Experiments on three datasets show that ROSA consistently outperforms representative CL baselines, achieving relative gains of at least 4.88%, 2.67%, and 1.68% on BCI2a, ISRUC, and HMC, respectively. These results highlight the potential of continual within-subject adaptation for long-term personalized EEG foundation models.",
+      "authors": [
+        "Baijia Yu",
+        "Kanglei Zhou",
+        "Dongyang Li",
+        "Liyuan Wang"
+      ],
+      "primary_category": "cs.LG",
+      "categories": [
+        "cs.LG"
+      ],
+      "published": "2026-12-08 06:49:10+00:00",
+      "link": "https://arxiv.org/pdf/2612.12572v1",
+      "tags": [
+        "keyword:bci-emotion",
+        "keyword:eeg-emotion",
+        "query:bci-emotion",
+        "query:eeg-emotion"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "studies within-subject EEG adaptation and cross-subject generalization for EEG foundation models",
+      "llm_evidence_cn": "研究EEG基础模型的跨被试泛化与被试内持续适配",
+      "llm_evidence": "研究EEG基础模型的跨被试泛化与被试内持续适配",
+      "canonical_evidence": "研究EEG基础模型的跨被试泛化与被试内持续适配",
+      "llm_tldr_en": "EEG foundation models mostly target cross-subject generalization or static evaluation; this work frames within-subject adaptation as continual learning and introduces a rolling-origin benchmark showing chronological order is essential to avoid overestimated performance.",
+      "llm_tldr_cn": "现有EEG基础模型多聚焦跨被试泛化或静态评估，难以应对同一被试随时间演化的信号适配需求。作者从持续学习视角研究多时段被试内适配，提出保留时间顺序的滚动起点基准与评估方法。实验显示保持时间顺序至关重要，打乱时间会改变因果评估结构并高估实际适配性能，为EEG个体化持续适配提供了更贴近实际的评估框架。",
+      "llm_tldr": "现有EEG基础模型多聚焦跨被试泛化或静态评估，难以应对同一被试随时间演化的信号适配需求。作者从持续学习视角研究多时段被试内适配，提出保留时间顺序的滚动起点基准与评估方法。实验显示保持时间顺序至关重要，打乱时间会改变因果评估结构并高估实际适配性能，为EEG个体化持续适配提供了更贴近实际的评估框架。",
+      "llm_tags": [
+        "query:eeg-emotion"
+      ],
+      "matched_query_tag": "query:eeg-emotion",
+      "matched_query_text": "generalizing EEG emotion recognition models across different subjects",
+      "matched_requirement_id": "req-12",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}

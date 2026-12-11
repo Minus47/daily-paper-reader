@@ -1,0 +1,417 @@
+Title: Quantifying Neurophysiological Interpretations of Decoding Models for EEG-Based Brain-Computer Interfaces
+
+URL Source: https://arxiv.org/pdf/2612.12559v1
+
+Published Time: Wed, 09 Dec 2026 02:21:07 GMT
+
+Number of Pages: 10
+
+Markdown Content:
+> 1
+
+# Quantifying Neurophysiological Interpretations of Decoding Models for EEG-Based Brain-Computer Interfaces 
+
+Param Rajpura ∗ and Yogesh Kumar Meena 
+
+Abstract —Attribution maps are widely used to verify whether deep-learning EEG decoders rely on expected brain regions, but this verification remains visual. Visual comparison cannot distinguish whether a decoder uses the intended physiological mechanism, an adjacent signal, or structure in the data and architecture. This study makes the verification quantitative and falsifiable. We propose the Neurophysiological Interpretability Framework for EEG-Decoders (NIFE), which quantifies whether an EEG decoder relies on a neurophysiological prior, a brain region with a frequency band or time window stated in advance. NIFE checks that recordings carry class information in that brain region, scores the decoder’s attribution there against the raw input, an untrained network and a signal-matched reference, and tests whether the decoder’s accuracy depends on the brain region. We evaluate NIFE on deep learning architectures (EEGNet, ATCNet, and EEG-Conformer) across three BCI paradigms: SSVEP, P300, and motor imagery (MI). The SSVEP prior held on every test. A P300 prior whose brain region is known to be misspecified failed both the attribution and dependence tests for every decoder. An MI prior misspecified in sign was flagged before training. On SSVEP, the decoder whose attribution was most concentrated on the expected brain region depended on that region least specifically. Neurophysiological grounding cannot be established from accuracy or attribution alone. Validating or comparing decoders requires attribution and dependence tests together, against references from the data and the architecture. NIFE quantifies physiological grounding, which can inform the transparency expected of EEG-based medical devices. 
+
+Index Terms —brain-computer interfaces, electroencephalog-raphy, explainable artificial intelligence, interpretability, motor imagery, P300, SSVEP 
+
+I. I NTRODUCTION 
+
+Deep neural networks are increasingly used for electroen-cephalography (EEG) signal decoding, and pretrained EEG models are being proposed for brain-computer interfaces (BCIs) and clinical tasks alike [1]–[3]. An EEG decoder is a model that takes a segment of recorded EEG and predicts its class, such as the character a user attends to in a P300 speller or the hand a user imagines moving in a motor imagery task. The performance of deep decoders is evaluated on shared benchmarks against stated baselines [4]–[6]. Since the first convolutional decoders, attribution maps have been used to show what a decoder has learned and offered as evidence that it captures the physiology of the task [7]–[10]. This evidence matters because the signal a decoder uses determines its suitable applications. In healthy users, the performance of a matrix speller depends considerably on whether they look at the target, which suggests that the speller may serve people with locked-in syndrome poorly once they lose control of eye movement [11],  
+
+> P. Rajpura and Y. K. Meena are with Human-AI Interaction (HAIx) Lab, IIT Gandhinagar. ∗
+
+rajpuraparam@iitgn.ac.in 
+
+[12]. When users fixate the target, the gaze-dependent visual response and the P300 are both present in every trial, so accuracy cannot show which of the two the decoder relies on. Guidance for machine-learning-enabled medical devices likewise asks that the basis on which a device produces its output be made transparent, beyond its accuracy [13]. For EEG decoders, the attribution map is currently the primary evidence used to support that basis. Claims about what a model has learned are rarely compared using quantitative measures. Relevance at occipital brain regions for visual paradigms, at sensorimotor brain regions for motor imagery, or in low-frequency bands for seizures is routinely described as consistent with known neurophysi-ology [7], [8], [14]. Deep EEG decoders are presented with band-power changes in the expected brain regions [7], [15], relevance maps as evidence of interpretable features [8], class activation projected onto the scalp [16], saliency matching the midline P300 component [17], attention over the brain regions that neurophysiological analysis identifies [18], and attribution checked against expert knowledge to reduce the montage for error decoding [19]. ATCNet argues for interpretability from its architecture instead [20]. In each case a map is compared with an expectation by inspection rather than measurement. The comparison has no chance level, no attainable maximum, and no outcome specified in advance under which the claim would be rejected. Relevance of the expected brain region also admits three explanations. The decoder may rely on the expected effect, it may rely on a different signal that originates in the same brain region, or the attribution map may follow task-independent structure in the recording, such as subject identity or recording conditions, rather than anything specific to the task. Pretrained EEG models separate participants, and eyes-open from eyes-closed rest far more accurately than task classes [21], and frozen embeddings identify a recording’s source dataset almost perfectly while barely separating the clinical label [22]. Saliency maps can even survive randomization of the model’s weights or labels [23], so a map can fall on the expected region without reflecting the task. Whether a map reflects the model at all has also been tested by removing top-ranked features and retraining [24] and on simulated EEG [25], and several widely used methods fail. A reliable map still need not show what a decoder depends on. Linear weights can be non-zero at channels independent of the brain process [26], and most explanation methods cannot separate such suppressor variables from important features [27]. Agreement with known physiology is a plausibility criterion, whereas removing the brain region and measuring the loss bears on faithfulness [28]. None of these studies evaluates a physiological prior. arXiv:2612.12559v1 [cs.LG] 8 Dec 2026 2
+
+Recent work examines the grounding claim itself. Širca et al. [29] report relevance on the expected brain regions for pretrained EEG models and EEGNet across eight datasets, and removing a task-specific region costs more than removing a control region. Ma and Wang [30] test attributions of foundation models by progressive masking against a random order, Bexten et al. [31] validate attention-aware LRP for LaBraM against known ground truth and report that motor-imagery models favor ocular signals, and Shama et al. [32] evaluate spectral and source-domain attributions in simulation. Negative controls have also been applied to accuracy and to learned representations [21], [22], [33]. These works leave four gaps. (i) Agreement with a prior is judged by inspection, against chance, or by rank agreement between attribution and masking, but never against an attainable reference level or against what the raw recording and an untrained network already supply. (ii) Randomization tests and random baselines have been applied to attribution methods and to accuracy, but not to the score of a stated prior. (iii) No prior is checked before training for whether the recording carries it in a form the score can register, such as a power increase rather than a decrease. (iv) Known-truth validation relies on simulation or on a single positive case [34]. Overlap with the expected brain region is therefore insuffi-cient evidence of grounding, since a trained decoder reflects its data, architecture, and the task. We propose the Neurophysi-ological Interpretability Framework for EEG-Decoders (NIFE), which quantifies grounding through three research questions. Each is answered by a quantity with an explicit chance level or reference, so that each can falsify the grounding claim. RQ1 asks whether the recording carries class information in the expected brain region before any decoder is trained. RQ2 asks whether the decoder’s attribution concentrates on the expected brain region beyond chance, the raw input and an untrained network. RQ3 asks whether the decoder’s accuracy depends on the expected brain region. A decoder is grounded only when all three answers are positive, and a failure shows whether the gap lies in the data, the attribution or the decoder. NIFE addresses all four gaps, and we validate it on real recordings whose expected verdict is fixed by evidence independent of any decoder, with priors that hold, fail in brain region and fail in sign. This paper makes three major contributions. (i) proposes NIFE, a three-stage framework that quantifies whether a recording supports a prior, compares attribution on the expected brain region with chance and its references, and measures the decoder’s dependence on that brain region, (ii) evaluates NIFE on five dataset-prior pairs spanning three BCI paradigms (SSVEP, P300 and motor imagery) and three decoders (EEGNet, ATCNet and EEG-Conformer), and shows that it returns the expected verdict for one positive and two negative controls set by independent evidence, and (iii) shows on SSVEP that the decoder whose attribution is most concentrated on the expected brain region depends on that region least specifically. II. P ROPOSED METHODOLOGY 
+
+The Neurophysiological Interpretability Framework for EEG-Decoders (NIFE) represented in Fig. 1 quantifies the extent to which a trained EEG decoder’s interpretations align with a neurophysiological prior. A model’s interpretations reflect (i) the data it was fitted to, (ii) the inductive bias of the algorithm [35], and, with deep learning models, (iii) the method used to extract the attribution maps to interpret model predictions. To formulate the problem, we start by defining an EEG epoch as a matrix of voltages x ∈ RC×T , recorded at C electrodes over T samples and time-locked to an experimental event, with label y ∈ [K] among K classes, where [K] = {1, . . . , K }.Epochs can then be grouped by subject i ∈ [N ]. A decoder is defined as a trained mapping function fθ : RC×T → RK .An attribution method provides an attribution map Aθ (x, y ) ∈
+
+RC×T that assigns each channel-sample pair a share of the credit for the logit of the true class y.A physiological prior names a brain region R ⊆ [C] on a montage that fixes each channel to a scalp location under the 10–20 convention, together with a frequency band or a time window, the target cell b⋆. Because the band or window is not an axis of RC×T , scoring an attribution against a prior requires a projection operator P : RC×T → RC×B 
+
+> ≥0
+
+, which takes any channel-by-sample matrix and returns the non-negative energy it carries in each of C × B cells, where B is the number of bands or windows, 
+
+P spec (A)c,b = 1
+
+|F b|
+
+X
+
+> ω∈F b
+
+d˜Ac, ·(ω) 2, (1) 
+
+P temp (A)c,b = 1
+
+|T b|
+
+X
+
+> t∈T b
+
+A2
+
+> c,t
+
+, (2) where b· is the discrete Fourier transform over samples, ω is a frequency bin, Fb is the set of bins in band b, Tb is the set of samples in window b, and ˜Ac,t = Ac,t − 1
+
+> T
+
+P 
+
+> t′
+
+Ac,t ′
+
+is the channel attribution with its temporal mean removed. Which projection applies is determined by the paradigm and not by the model. For example, SSVEP and motor imagery are spectral. The P300 is defined by a latency, and a Fourier transform destroys precisely that axis, so P300 uses P temp .
+
+A. Grounding score 
+
+To formulate the score comparing the physiological prior and the attribution projection, let mc,b = P (A)c,b −
+
+min c′,b ′ P (A)c′,b ′ ≥ 0 denote the baseline-shifted attribution mass. Subtracting the global minimum removes any common offset in the projected energy, and the share below is unchanged by rescaling A, so no method can improve its score by either. Then, the share of mass falling inside the prior is 
+
+M (A) = 
+
+P 
+
+> c∈R
+
+mc,b ⋆
+
+P 
+
+> c,b
+
+mc,b 
+
+∈ [0 , 1] . (3) The raw share is not interpretable, because it grows with the size of the brain region. A prior covering half the scalp collects 
+
+M ≈ 0.5 from an attribution map carrying no information whatsoever. If the mass is spread equally over the CB cells, the prior receives 
+
+u = |R|
+
+CB , (4) 3Prior (R, b ⋆) EEG epoch Decoder f θ Attribution A θ(x, y) Projection P(A)             
+
+> region R with a band
+> or time window b ⋆
+> x∈ℝC×T , class y
+> SSVEP · P300 · MI
+> EEGNet · ATCNet ·
+> EEG-Conformer
+> GxI · IG · SmoothGrad
+> credit for class y per (c, t)
+> energy per channel and frequency band or time window
+> Status quo:
+> compared
+> with R visually
+> S1 S3 S2
+> Stage 1
+> Can the recordings support the prior?
+> Stage 2
+> Does attribution concentrate on the prior?
+> Stage 3
+> Does the decoder depend on the region?
+> Input : raw recordings, before training Input : projected attribution and references Input : trained decoder with causal intervention
+> Region must differ between classes in the expected direction; otherwise flagged.
+> chance
+> Suntr
+> Sinput S (trained) Sorac
+> ℛ: share of headroom recovered
+> accuracy drop (ΔBA) vs brain region
+> Rrandom trap
+> Removing the region must cost more accuracy than removing random channels.
+> S1 S3 S2
+> Region must receive more attribution than the input and untrained networks.
+> ΔBA
+
+Fig. 1: Proposed Neurophysiological Interpretability Framework for EEG-Decoders (NIFE). A prior specifies a brain region R
+
+and a frequency band or time window b⋆ in advance. Stage 1 checks from the recordings, before training, that the prior is scorable. Stage 2 scores the projected attribution against the raw-input, untrained-network and signal-matched references. Stage 3 uses ablation to test the decoder’s dependence on R and, for a decrease-type signature, its direction of use. and the grounding score is the fractional excess over that baseline, 
+
+S(A) = M (A) − uu . (5) Thus, S = 0 at chance, S = −1 when the prior receives no mass at all, and S = smax = u−1 − 1 when all attribution is focused on the predefined prior. Rearranging gives M =(S + 1) /(smax + 1) , which converts scores back into mass shares across montages of differing size. Because M is a share of the total, a negative S means that the prior receives less than its uniform share, not that the decoder ignores it. Whether a region is used is tested by ablation (Section II-D), which measures an absolute loss of accuracy. The grounding score S measures where attribution mass lies and discards its sign. We use mass rather than signed relevance for two reasons. First, the signed relevance of an oscillatory signal changes sign with phase and largely cancels when aggregated over samples and trials. Second, the uniform baseline of Eq. 4, like the signal-matched reference of Section II-B, is defined only for a non-negative quantity, and these references make S interpretable. The choice fixes the domain in which S is evidence about a decoder. It assumes that using the prior raises attribution mass in R, which holds when the target event raises power in R, an increase-type signature such as the SSVEP response or the P300. For a decrease-type signature, such as the event-related desynchronization (ERD) of motor imagery, a decoder that uses the prior correctly can place less mass in R, and S is then not evidence for or against that prior. Section II-C determines from the recordings which case applies, before any decoder is trained. 
+
+S is measured against a uniform attribution map, the weakest reference available, and establishes only that attribution concentrates more than chance. A high S is consistent both with a well-aligned decoder and with a dataset in which any attribution map concentrates in R. A mean over subjects can also be carried by a subgroup. To show whether an effect holds across the cohort, we define the subject-level consistency as the fraction of subjects whose score exceeds chance, 
+
+q+ = 1
+
+N
+
+> N
+
+X
+
+> i=1
+
+1 Si > 0  ∈ [0 , 1] , (6) where Si is the score of subject i and 1[·] is the indicator function, equal to 1 if its argument holds and 0 otherwise. Near zero, q+ is strong evidence of failure, and near one only weak evidence. 
+
+B. Data, architecture and signal-matched references 
+
+A high S does not by itself show that training aligned the decoder with the prior. Part of it can come from the data, since raw signal power can concentrate in R with no decoder involved. Part can come from the architecture, since an edge detector, which requires neither a model nor training data, produces images that resemble saliency maps [23]. To isolate the effect of training, we apply S to four matrices that differ only in their source, the raw epoch, the attribution of an untrained network, the epoch masked to R and the attribution of the trained decoder, 
+
+Sinput = S(x), Suntr = S Aθ0 (x, y ), θ0 ∼ init ,Sorac = S x ⊙ WR
+
+, Str = S Aθ (x, y ),
+
+(7) where S(x) applies the score to the raw epoch in place of an attribution map, WR ∈ { 0, 1}C×T is one on the rows of R
+
+and zero elsewhere, ⊙ is the elementwise product, and θ0 is drawn from the architecture’s default initialization. Suntr is computed for ten seeded initializations, and the trained decoder is read against their median and their largest value. Suntr places the parameter randomization test of Adebayo et al. [23] on the same scale as the score. Elsewhere, S without a subscript denotes Str .4
+
+The signal-matched reference Sorac is needed because smax ,the implicit target of a raw mass share, sets a bar no recording can meet. It applies S to the recording masked to R. Masking achieves perfect spatial selectivity, but the masked signal retains the recording’s own spectral profile inside the brain region, so its mass stays distributed across bins, 
+
+M  x ⊙ WR
+
+ =
+
+P 
+
+> c∈R
+
+P (x)c,b ⋆
+
+P
+
+> c∈R
+
+P 
+
+> b
+
+P (x)c,b 
+
+, (8) so Sorac < s max on any real recording, since a region always carries broadband background alongside the target effect. It is a reference point, not a bound. It marks full spatial alignment with the data, and an attribution map exceeds it only by being more selective in b⋆ than the recording itself. Because u depends on the size of the brain region, S is not comparable across dataset-prior pairs. We therefore place the trained decoder between the raw-input reference Sinput and the signal-matched reference Sorac , as the fraction of the available headroom that training recovered, 
+
+R = Str − Sinput 
+
+Sorac − Sinput 
+
+. (9) The numerator is what the trained model adds over the data. The denominator is the headroom h = Sorac − Sinput 
+
+the data makes available. R = 0 places the decoder level with raw signal power, and R = 1 places it level with the signal-matched reference. Values below 0 mean training moved attribution away from the prior relative to the raw input. R
+
+rather than S is therefore the quantity compared across pairs. When h ≈ 0 the signal carries no focal class-specific power and R is ill-conditioned, so h is checked before R is read. 
+
+C. Validating the premises for scoring 
+
+This subsection defines two measures, separability and direction, computed from the recordings before any decoder is trained. Each tests one premise of the grounding score, (i) that the target cell of the prior carries class information, and (ii) that the brain region carries more power in that cell than the rest of the scalp, since attribution mass follows power. Citing a region from the literature guarantees neither, and a low grounding score is uninformative until both are established. Both measures use the power of each raw epoch in the prior, obtained by applying the projection and summing over the prior’s channels, ϕ(x) = P 
+
+> c∈R
+
+P (x)c,b ⋆ , a scalar per trial expressing band power over R for the spectral paradigms and windowed power over R for the temporal paradigms. Separability tests whether ϕ differs between classes. If the prior carries no class information, attribution placed on it cannot reflect class-relevant use. We define it from the one-versus-rest AUC of ϕ for a reference class κ, the probability that a random trial of class κ carries more power in the prior than a random trial of another class, with ties counted as one-half. The AUC equals 0.5 when ϕ does not separate the classes, and separability rescales it to a magnitude, 
+
+sep( R, b ⋆) = 2 AUC − 1 ∈ [0 , 1] . (10) The AUC is computed on the scalar ϕ, not on any single channel, within each subject, since power scales differ across subjects, and then aggregated. The reference class κ is stated per paradigm (Section III-B4), and its target cell is used for every trial. Separability does not show where attribution mass lands. It discards the sign of the class contrast, and even the signed contrast cannot show whether the brain region is a high- or low-power part of the montage. Direction tests the second premise. It measures whether the brain region carries more power per channel than the rest of the scalp in the target cell, and contains no class contrast. Per trial, in its own target cell and then averaged within each subject, 
+
+dir( R, b ⋆) = ¯pR − ¯p¬R
+
+¯pR + ¯ p¬R
+
+∈ [−1, 1] ,
+
+¯pR = ϕ(x)
+
+|R| , ¯p¬R =
+
+P 
+
+> c / ∈R
+
+P (x)c,b ⋆
+
+C − | R| .
+
+(11) Both ¯pR and ¯p¬R are mean power per channel, since |R|
+
+and C − | R| differ several-fold and a difference of sums would report the size of the brain region rather than the direction of the effect. When dir < 0 the channels of the prior carry less power than their surroundings. Attribution mass follows power away from the brain region, and S is depressed for a reason unrelated to what the decoder learned, which can be predicted before training. An AUC below 0.5 indicates in addition that the class effect itself is a decrease. The two measures combine into a decision rule applied before any decoder is trained. A failed check concerns the data, not the decoder, and withdraws only the quantity it invalidates. Because sep is a magnitude, its mean over subjects stays above zero even when the classes do not differ, so the decision uses the signed AUC, whose expected value under no class effect is exactly 0.5. A prior is testable when the subject-level 95 % 
+
+interval of the AUC excludes 0.5, and an untestable prior is not scored. A testable prior with dir > 0 is scored with S and 
+
+R. When dir < 0, or its interval covers zero, the expectation of S is inverted or undefined, so S and R are withdrawn rather than reported as a null result, and the pair is routed to the ablation of Section II-D, which does not depend on the sign, and to the sign-aware measurements of Section II-D2. 
+
+D. Necessity of the brain region 
+
+An attribution assigns credit under an infinitesimal or path-integrated perturbation of the input, and therefore measures what a decision is sensitive to. A model can be sensitive to a feature it does not need, when that feature is redundantly encoded elsewhere or merely correlated with one that is used. Sensitivity does not establish reliance (Section I), so the grounding score cannot show that a decoder uses a brain region. Necessity is therefore defined by an intervention on the brain region, which we call ablation and which uses no attribution. Ablation replaces, in each trial, the channels of R with the same channels of a random trial of a different class. The brain region then carries another class’s information, so ablation is a counterfactual intervention rather than a removal, and accuracy can fall below chance when a decoder follows the region. The substituted values remain real EEG, with the amplitude, spectral 5
+
+content and within-region covariance of an actual recording, so the decoder is not asked to score values it could never encounter. Only the covariance between R and the rest of the montage is broken. We prefer this to zeroing, since removal-based evaluation confounds the loss of information with the distribution shift that removal itself induces [24], [36]. The decoder is not retrained after ablation, since retraining would ask whether the information can be recovered elsewhere, not what the trained decoder relied on. A drop in accuracy alone does not show that R matters, since ablating any sufficiently large set of channels costs accuracy. Necessity is therefore measured against a size-matched random set. With ∆BA the drop in balanced accuracy, used because a degenerate model can score high on raw accuracy when classes are imbalanced, the necessity ratio is N = ∆ BA (R)/∆BA (null) , where the null is the mean drop over random sets of |R| channels drawn from the whole montage. A draw can include channels of R, which makes N
+
+conservative when R matters, and N > 1 indicates dependence on R beyond its size. A trap region, where no task signal is expected, checks that ablation itself costs nothing. 
+
+1) Agreement between attribution and ablation: The ground-ing score and ablation can be read together only if attribution magnitude tracks ablation cost. This can hold for one method and model and fail for another, so it is measured rather than assumed. Ablating each of the C channels individually yields a per-channel drop vector d ∈ RC , against which we compare the spatial attribution vector ac = P 
+
+> b
+
+mc,b by top-k overlap, 
+
+overlap@ k = |top k(a) ∩ top k(d)|/k , where top k(v) is the set of the k channels with the largest entries of v, and the random chance baseline is chance = k/C . We refer to overlap@ k,reported as a multiple of chance, as faithfulness, and abbreviate it as ovl@ k in tables and results. We use overlap rather than a rank correlation because most of the montage sits near zero in both vectors, where the ordering is noise and would dominate a full-vector correlation. 
+
+2) Direction of use: For a decrease-type signature, ablation shows that the brain region is needed but not in which direction its signal is used. For motor imagery we therefore scale mu power over each hemisphere and read the sign of the attri-bution, each against untrained initializations (Supplementary Section S10). III. E MPIRICAL EVALUATION 
+
+Each paradigm serves as a control whose expected verdict is fixed in advance, SSVEP as the positive control and P300 and motor imagery as the two negative controls (Section III-B3). 
+
+A. Datasets, decoders and attribution methods 1) Datasets: OpenBMI [37] has 54 subjects, 62 channels at 250 Hz and two sessions, with four-class SSVEP ( 5.45 to 
+
+12 .0 Hz), left- versus right-hand MI band-limited to 8–30 Hz, and a visual P300 speller. BCI IV 2a [38] has 9 subjects and 22 channels, and both its two-class and four-class problems are analyzed. 
+
+2) Decoders: EEGNet [8], ATCNet [20] and EEG-Conformer [16], implemented in torcheeg [39], are each trained per paradigm, pooled over subjects, on OpenBMI session 1 and the 2a train session, with the other session held out (Supplementary Section S14). 
+
+3) Attribution methods: We score Gradient × Input (GxI) [40], Integrated Gradients (IG) [41] and SmoothGrad [42] on all decoders, and DeepLIFT and LRP on EEGNet, the only decoder they could be applied to (Supplementary Section S14). IG and GxI, like DeepLIFT [40] and LRP [43], scale relevance by the input, while SmoothGrad does not, so the methods span two families, input-multiplied and gradient-only. With a zero baseline, input multiplication displaces attribution power across bands, so IG and GxI band scores are not read as frequency sensitivity (Supplementary Section S5). 
+
+B. Priors 1) The projection axis: The prior names one cell (R, b ⋆)
+
+of the C × B grid. The second axis separates, for example, a decoder using the stimulation frequency at Oz from one using line noise at the same electrode. Spectral cells are called bands and temporal cells windows, and both are fixed per paradigm and never tuned. For SSVEP they are f0 ±0.5 Hz, 2f0 ±0.5 Hz, line noise, alpha and the remainder. For MI they are mu, beta, line noise, sub-8 Hz drift and the remainder. For P300 they are 
+
+0–100 , 100 –250 , 250 –400 , 400 –600 and 600 –800 ms. B = 5 
+
+in every case. 
+
+2) Folding: In SSVEP and motor imagery the target moves with the class. Each trial is folded onto a canonical frame before projection, so that (R, b ⋆) always denotes that trial’s own target. For SSVEP each trial’s stimulation frequency is mapped to band 0. For motor imagery the scalp is mirrored in right-hand trials, which places the contralateral channels at fixed indices. The P300 has a fixed brain region and window and is not folded. Supplementary Section S3 reports the score with the fold removed and inverted. 
+
+3) Regions: Each prior is instantiated once per dataset from the paradigm’s standard description and not tuned (Table I). For P300 we deliberately state the prior as the field conventionally does, around the midline electrodes, increasing from frontal to parietal sites, in a window near 400 to 600 ms [17], where the Target-minus-NonTarget response of these recordings peaks, at 484 ms (Section IV-A). For the visual matrix speller used here, independent evidence predicts that this prior misdescribes what decoders rely on. The dataset characterization reports the target response at central and occipital brain regions [37], and in healthy users the performance of such a speller depends considerably on gaze direction [11]. The evidence does not predict that the component is absent, only that decoders do not rely on it primarily, so the expected verdict is negative. A positive result, with S above the input and untrained arms and ablation above the size-matched null, would have meant either that these decoders rely on the P300 despite that evidence or that the framework cannot detect a misplaced prior. For MI, the region and band are correct, but the effect they name is a decrease in power, which inverts the expectation of a mass-based score (Section II-C). 6
+
+TABLE I: The prior (R, b ⋆) for each dataset. SSVEP, MI and P300 are from OpenBMI ( C = 62 ), and the 2a row serves both the two- and four-class tasks ( C = 22 ). |R|/C sets the uniform baseline u = |R|/(CB ) of Eq. 4, with B = 5 .                         
+
+> Dataset Region R|R|/C uTarget b⋆
+> SSVEP Oz, O1, O2, POz, PO3, PO4, PO9, PO10
+> 8/62 0.026 f0(per class) MI C2, C4, C6, FC4, FC6, CP4, CP6
+> 7/62 0.023 mu, 8–13 Hz P300 Cz, CPz, Pz, P1, P2, CP1, CP2 7/62 0.023 400 –600 ms 2a, 2/4-class C2, C4, C6, FC2, FC4, CP2, CP4
+> 7/22 0.064 mu, 8–13 Hz
+
+4) Scored classes: Attribution is scored only on the classes the prior describes, Target trials for the P300 and the two hand classes for four-class motor imagery, whose feet and tongue classes have no contralateral hemisphere. Training, evaluation and ablation use all classes. The reference class κ of Eq. 10 is the target class for the P300, the left-hand class for motor imagery and the 12 Hz class for SSVEP. 
+
+C. NIFE evaluation on brain activity paradigms 1) Validating the premises for scoring (Stage 1): The premises are computed from the recordings alone, before any decoder is trained, on all trials of both sessions and all 54 subjects of OpenBMI. 
+
+2) Grounding score against references (Stage 2): Attribution uses the correctly classified trials of the scored classes from both sessions, since the question is what the fitted decoder relies on rather than how it generalizes, and a subject with fewer than ten such trials is excluded. The score, its references and R use all 54 OpenBMI subjects and all nine 2a subjects, with ten untrained initializations per architecture. The occipital brain region was located from attribution on subjects 1–5, and its topography was tested on subjects 6–25 (Fig. 3). To test robustness, the decoders of all three OpenBMI paradigms are retrained with two further seeds under the same protocol. 
+
+3) Necessity of the brain region (Stage 3): Ablation and agreement use OpenBMI subjects 26–54 in every paradigm and all nine 2a subjects, so the intervention is measured on subjects that played no part in proposing or testing a region. The size-matched null is the mean drop over 20 random draws. The trap region is eight frontal-pole and anterior-frontal channels of OpenBMI (Fp1, Fp2, AF7, AF3, AF4, AF8, F9, F10), where ocular activity dominates and no task signal is expected in any paradigm. The 2a montage has none of these channels, so the trap is not applied there. For motor imagery, R is ablated as listed in Table I, which is contralateral for left-hand trials and ipsilateral for right-hand ones. Agreement uses k = 8 in every pair. 
+
+4) Controls with a known answer: To test whether NIFE returns a negative verdict when the answer is fixed by construction rather than by prior evidence, the SSVEP decoders and the P300 EEGNet are retrained on recordings whose occipital-8 channels carry no class information. In every trial, these channels come from a random trial of the same subject and session, drawn regardless of label. Scoring and ablation are then repeated on these decoders (Supplementary Section S13). 
+
+5) Statistics: The subject is the unit of analysis throughout, and on BCI IV 2a every analysis uses the test session. Each subject contributes exactly one value to each reported quantity, and every interval is 1.96 SE over those values. Orderings between architectures are tested with a paired subject-level bootstrap of 10 000 resamples. No correction for multiple comparisons is applied. Verdicts are stated per dataset-prior pair and rest on agreement across the references, the intervention arm, the attribution methods and the architectures, not on the interval of any single cell. IV. R ESULTS 
+
+A. Premises of each dataset-prior pair 1) Separability and direction: All five dataset-prior pairs are testable (Table II). The class separability ( sep ) of the prior’s band or window power has an AUC interval that excludes 0.5
+
+in every pair, so each recording carries class information where the prior points. The two increase-type pairs, SSVEP and P300, are scored with S and R. Their target event raises power in the prior’s cell, so their AUC lies above 0.5, and the brain region carries more power per channel than the rest of the scalp, so its direction ( dir ) is positive too. The three motor-imagery pairs are routed to ablation, and OpenBMI and 2a two-class also to the sign-aware measurements of Section II-D2. Their cell holds less power for its own class (AUC below 0.5), and on OpenBMI and 2a two-class less per channel than the rest of the scalp ( dir < 0), the decrease that inverts a mass-based score. On 2a four-class, the dir interval covers zero ( −0.037 ± 0.039 ), so the sign is not established, which is also grounds for routing. 
+
+2) P300 component: The component is present although its 
+
+sep of 0.073 is the smallest in the table. Eq. 10 is a single-trial statistic, while the P300 is defined by the trial average. Over the same electrodes, the Target-minus-NonTarget difference wave peaks at 484 ms within the scored window, with the grand-average polarity in 83 % of the 54 subjects. 
+
+3) Headroom: Every pair leaves room for training to move the score, with h from 7.9 to 28 .6, so R is well conditioned. 
+
+Sinput and Sorac vary with the architecture by at most 0.111 
+
+and 0.342 , and each R uses its own decoder’s headroom. 
+
+B. SSVEP: the positive control 1) Grounding score against references: The SSVEP prior holds against every reference. In every cell, S is positive in every subject, exceeds the raw input and all ten untrained draws, and recovers part of the headroom (Table III). 
+
+2) Necessity and agreement: The decoders need the brain region. Ablating it costs 3.8–5.9× the size-matched null (Fig. 2), and attribution agrees with ablation on the costliest channels. The ablation operator does not lower accuracy by itself, since ablating the ocular trap costs at most 0.044 in balanced accuracy in any pair. No ablation ratio in this or the next two subsections moves to the other side of one when the ablation is restricted to the held-out session, or when the donor is a trial drawn regardless of label, which removes the region’s information without supplying another class (Supplementary Section S8). 7
+
+TABLE II: Premises, computed from the recordings before any decoder is trained. AUC is the one-versus-rest AUC of ϕ(x)
+
+with its subject-level 95 % interval, and sep is the subject mean of Eq. 10, shown with the sign of AUC − 0.5. AUC, sep and 
+
+dir do not depend on the architecture. Sinput and Sorac are averaged over the three architectures, each on the trials it classifies correctly, and h = Sorac − Sinput is the headroom. Route follows Section II-C.                                                        
+
+> Dataset ROI AUC [95 % CI] sep dir Sinput Sorac hRoute OpenBMI SSVEP 8/62 0.827 [0 .786 ,0.868] +0 .658 +0 .301 2.72 16 .08 13 .4scored OpenBMI MI 7/62 0.410 [0 .385 ,0.435] −0.188 −0.109 1.92 30 .49 28 .6routed OpenBMI P300 7/62 0.534 [0 .524 ,0.544] +0 .073 +0 .042 −0.01 10 .08 10 .1scored BCI IV 2a, 2-class 7/22 0.401 [0 .323 ,0.479] −0.225 −0.081 2.28 10 .32 8.0routed BCI IV 2a, 4-class 7/22 0.335 [0 .242 ,0.428] −0.372 −0.037 ∗2.20 10 .12 7.9routed ∗∗The dir interval covers zero, so the sign is not established.
+
+TABLE III: Model-level readout. Ranges span GxI, IG and SmoothGrad. Values in parentheses belong to routed pairs (Table II), where S and R are withdrawn and shown for completeness only. Suntr is over ten untrained initializations. N is subscripted with the number of usable subjects. ovl@8 is a multiple of chance k/C . BA is the unablated balanced accuracy of the ablation cohort.                                                                                                                    
+
+> Dataset Arch Sq+(S> 0) Suntr (median) RNovl@8 BA SSVEP EEGNet 6.73 –9.53 1.00 +0 .71 –+1 .00 +.32 –+.52 5.2×29 4.8–5.1×.944
+> ATCNet 3.38 –7.91 1.00 +1 .06 –+1 .35 +.05 –+.41 5.9×29 4.1–4.5×.970
+> Conformer 8.77 –15 .76 1.00 +0 .93 –+2 .29 +.47 –+.97 3.8×29 4.5–5.0×.925
+> MI EEGNet (0 .73 –6.79) (.98 –1.00) (−0.01 –+1 .00) (−.04 –+.17) 2.1×28 3.4–4.3×.770
+> ATCNet (0 .10 –1.88) (.57 –1.00) (−0.21 –+1 .37) (−.06 –−.00) 1.6×29 1.9–2.3×.710
+> Conformer (1 .22 –4.08) (1 .00) (−0.11 –+2 .49) (−.02 –+.08) 2.7×27 1.7–3.8×.709
+> P300 ¶
+> EEGNet −0.74 –−0.68 .00 −0.07 –+0 .00 −.07 0.6×27 6.2–6.3×.778
+> ATCNet −0.73 –−0.65 .00 +0 .13 –+0 .22 −.08 –−.07 0.9×28 6.0–6.2×.845
+> Conformer −0.43 –−0.35 .00 –.02 +0 .52 –+1 .19 −.04 0.6×28 6.7×.831
+> 2a, 2-cl. EEGNet (0 .50 –1.71) (.89 –1.00) (+0 .28 –+1 .37) (−.23 –−.07) 1.21 ×61.0×.734
+> ATCNet (−0.06 –2.15) (.44 –1.00) (−0.10 –+1 .71) (−.30 –−.02) 1.63 ×71.2–1.3×.708
+> Conformer (1 .49 –2.00) (1 .00) (+0 .01 –+2 .01) (−.09 –−.04) 1.15 ×91.0–1.6×.764
+> 2a, 4-cl. ¶
+> EEGNet (1 .27 –1.51) (1 .00) (+0 .25 –+1 .31) (−.12 –−.08) 0.72 ×81.1×.474
+> ATCNet (−0.27 –1.95) (.33 –1.00) (−0.14 –+1 .71) (−.32 –−.03) 0.79 ×80.8–1.2×.492
+> Conformer (1 .33 –2.02) (1 .00) (−0.02 –+2 .03) (−.12 –−.04) 0.84 ×81.3–1.5×.604
+> ¶Attribution scored on Target trials for P300 and on hand trials for 2a four-class (Section III-B4).
+
+3) Score and necessity compared: The two arms rank the decoders in opposite orders. S ranks Conformer above EEGNet above ATCNet under all three methods, while N ranks ATCNet above EEGNet above Conformer, a reversal that holds in 97 .9–
+
+99 .4 % of bootstrap resamples. In two further training seeds, Conformer again has the highest S under every method and the lowest N (3.96 and 3.54 , against 5.14 to 5.38 ), while EEGNet and ATCNet are no longer separated (Supplementary Section S6). The robust finding is therefore that the decoder whose attribution is most concentrated on the expected brain region depends on that region least specifically, not the full ordering of three. With a donor drawn regardless of label, all three decoders fall to chance and Conformer keeps the lowest 
+
+N in every seed, because more of its accuracy rests on channels outside the brain region (Supplementary Section S8). 
+
+4) Control with a known answer: When the brain region carries no class information (Section III-C4), the framework withdraws the verdict on both arms. Ablating the region then costs 0.06 –0.08 × the null, against 3.96 –5.38 × for the replicates, and every S falls below the input arm and all ten untrained draws. The decoders shift to parietal channels and reach a balanced accuracy of 0.63 –0.81 , against 0.94 –0.97 .Against chance alone, Conformer under IG would still pass, at 
+
+S = 0 .48 with q+ = .91 (Supplementary Table S10). 
+
+Fig. 2: Drop in balanced accuracy when the brain region is ablated by cross-trial replacement, against a size-matched random null and the ocular trap. Values are the mean and 95 % 
+
+CI over subjects 26–54. The occipital-8 rows ablate the region located in Section IV-C, against an 8-channel null, and have no trap. 
+
+C. P300: a misplaced prior 1) Score and necessity of the stated brain region: The P300 prior fails on every test (Table III), although attribution is the most faithful of any pair. S is negative in all nine cells and 8
+
+Fig. 3: P300 attribution topography under SmoothGrad on subjects 6–25 ( n = 20 ). Color is each channel’s share of the projected attribution P (A) summed over windows, without the baseline shift, averaged over subjects. Open circles mark the stated centro-parietal-7 brain region, filled circles the occipital-8 region located by attribution, and crosses the ocular trap. Oz is the top-ranked channel in all 60 subject-architecture pairs. in 484 of 486 subject-level values, the exceptions being one subject each under Conformer IG and GxI. In every cell the trained S lies below all ten untrained draws and R is negative, and in a separate run on subjects 26–54 the score stays negative in all three training seeds of every architecture and method (27 cells, at most −0.32 ). Ablating the brain region costs 0.6–
+
+0.9× the size-matched null, no more than removing as many arbitrary channels. Two thirds of these random sets include an occipital channel, which raises the null, yet the stated region still costs 3.4 to 4.1× the trap, so the decoders use it, but weakly. Attribution agrees with ablation at 6.0–6.7× chance, so the failure lies in the prior, not in the attribution map. 
+
+2) Alternative brain regions: The failure does not depend on how the region is drawn. Narrowing the prior to Pz alone leaves its score at chance ( +0 .014 ±0.056 ), and a fronto-central region with earlier windows fails in all 18 cells (Supplementary Sections S1 and S2). 
+
+3) Locating the brain region: Attribution located the region that independent evidence identifies. Ranking all 62 channels by attribution mass on subjects 1–5, using no information about that evidence, returned the occipital brain region. Five hypotheses about it, stated from those subjects, were tested once on subjects 6–25, held out from the ranking and disjoint from the ablation cohort. All five held for all three architectures, the temporal one for Conformer only under its stated criterion (Supplementary Section S9). 
+
+4) Topography of the located brain region: In Fig. 3, Oz alone carries 40 .83 –46 .02 % of the mass against a uni-form 1.61 % , and the occipital-8 brain region carries 60 .27 –
+
+75 .03 % against 12 .90 % . The stated centro-parietal region (3.37 –5.28 % ) and the trap ( 0.11 –1.07 % ) both fall below uniform for all three architectures. 
+
+5) Necessity of the located brain region: The decoders depend on the region attribution located. Ablating occipital-8 costs 0.33 to 0.37 in balanced accuracy, 1.6 to 2.6× a random null of the same size (Fig. 2), against 0.6 to 0.9× for the stated region on the same subjects. No attribution map is consulted here, and attribution proposed the region only on subjects 1–5. 
+
+6) Control with a known answer: Retrained on recordings whose occipital brain region carries no class information (Section III-C4, Supplementary Table S10), EEGNet no longer depends on the region. Ablating the occipital brain region costs 
+
+−0.002 ±0.002 in balanced accuracy, against 0.090 ±0.021 for random sets of the same size (8 channels, n = 25 ). The decoder still reaches a balanced accuracy of 0.72 , against 0.78 for the unspliced replicate, by relying on parietal channels instead, with P8, P7 and Pz carrying 64 % of the GxI mass. P7 and P8 border the spliced region and may retain part of the visual response. With the occipital route removed, the decoder moves toward the stated prior. S rises to +0 .14 under IG and +0 .31 
+
+under GxI, against −0.70 and −0.71 for the unspliced replicate, and to −0.03 , near chance, under SmoothGrad, against −0.77 .Ablating the stated region costs 1.36 × the null, against 0.54 ×.
+
+D. Motor imagery: a prior wrong in sign 1) Necessity and agreement: The three pairs are routed, so S and R are not read, but the OpenBMI decoders need the brain region. Ablating it costs 1.6–2.7× the null, and attribution agrees with ablation above chance (Table III). Only for ATCNet is the drop no longer separated from the null with a label-independent donor (Supplementary Section S8). On BCI IV 2a dependence is weak. Ablation costs 1.15 –1.63 ×
+
+the null on the two-class set and less than the null on the four-class set, and attribution agrees with ablation only near chance. 
+
+2) Direction of use: Every trained decoder on OpenBMI and 2a two-class uses the mu decrease in its physiological direction. Raising mu power over one hemisphere moves the decision away from the hand that hemisphere controls, and the difference between the two hemispheres’ effects on the decision is +0 .75 to +1 .54 , against at most +0 .52 in any untrained draw. The signed mu relevance is negative contralaterally and positive ipsilaterally in 90 to 100 % of OpenBMI trials and 71 
+
+to 99 .5 % of 2a two-class trials, against a median of 5 to 25 % 
+
+for untrained draws (Supplementary Section S10). Attribution mass itself does not follow the imagined hand. It lies on both hemispheres, and only its sign separates them (Supplementary Sections S3 and S4). V. D ISCUSSION 
+
+NIFE separates the three explanations of the Introduction with different components. Ablation against a size-matched null tests whether a decoder depends on the brain region at all, and the target cell separates the expected effect from a different signal in the same region (Supplementary Section S11). The SSVEP decoders depend on the stated region, while the P300 decoders depend on the occipital brain region that attribution located and not on the stated one. The input and untrained references address the third explanation, structure already present in the recording and the architecture. On SSVEP the raw recording alone scores S = 2 .72 and untrained networks 9
+
+reach medians of up to +2 .29 , so clearing chance says little there. Nor does consistency across subjects. In 20 of the 45 
+
+readout cells, all on routed motor-imagery pairs, every subject scores above chance while R is negative. The check on the recordings adds a case the three explanations do not cover, a prior that is correct in anatomy but whose signature cannot be scored as stated, and it flagged the motor-imagery prior before any decoder was trained. On SSVEP, Conformer’s attribution is the most concentrated on the brain region, yet it depends least on that region relative to random channels, although its attribution matches ablation on the costliest channels (Section IV-B). Removing the brain region’s information takes every decoder to chance, so the difference lies in specificity, with Conformer depending more on channels outside the region. A grounding claim therefore involves three quantities, concentration in the prior ( S and 
+
+R), dependence on the region ( N ) and agreement between the two rankings (faithfulness). On P300, faithfulness is the highest measured while the stated prior fails in every cell, so accurate attribution and a failed prior can coexist. Comparing architectures by their attribution maps alone can reverse their comparison by dependence, and we therefore report verdicts per dataset-prior pair rather than one ranking of architectures. 
+
+A. The two negative controls 1) P300: The negative result is not an artifact of the measurement. Narrower and earlier alternatives also fail (Sup-plementary Sections S1 and S2), and ablation, which uses no attribution map, finds the stated brain region no more necessary than as many arbitrary channels. The brain region that attribution located, without being told where to look, agrees with the independent evidence of Section III-B3, and occipital brain regions have been identified as primary for these recordings in pretrained EEG models, with the dependence confirmed by channel dropout [29], which we reach with different architectures and an intervention arm of our own. The framework quantifies this. The centro-parietal component is present in the trial average (Section IV-A), yet it receives below-uniform attribution mass, and ablating it costs 0.2 to 
+
+0.4 times as much as ablating the occipital brain region. The decoders use the stated region, but far less than the visual response. Which of the two signals a speller decoder relies on is the question raised in the Introduction, and accuracy on these recordings could not answer it. 
+
+2) Motor imagery: The motor-imagery prior is correct as anatomy. On OpenBMI its brain region and band describe where the decoders place attribution and what they depend on under ablation, and on both datasets the sign-aware arm shows the contralateral decrease used in its physiological direction (Supplementary Section S10). What is mis-specified is the expectation a mass-based score attaches to it. The mu signature is a power decrease, so correct use need not raise attribution mass in the region, and no change to the region’s channels can correct an inversion that lies in the physiology. The remedy is the check on the recordings, which detects the inversion without a decoder and replaces the score by sign-aware measurements before training. On BCI IV 2a the recordings carry a fixed-hemisphere bias, which shapes where attribution mass lies without determining how the contrast is used. 
+
+B. Implications for practice 1) Attribution method choice: The input-multiplied methods IG, GxI, DeepLIFT and LRP agree closely [44], while SmoothGrad does not (Supplementary Section S7). Where the effect is large, as on SSVEP and P300, the choice does not change the verdict. Where it is subtle relative to the input, as in motor imagery, IG and GxI scores are close to both the untrained arm and the raw input, so these scores reflect the recording rather than the model [23]. No method is uniformly best, so results should be reported under both families. 
+
+2) Beyond these paradigms: The framework needs three things for a new paradigm or model, a prior stated as a brain region with a band or window, a projection onto that axis, and a way to remove the region. Between SSVEP and P300 only the projection operator changed. A grounding claim should follow the three stages of Fig. 1 and report attribution under both method families. 
+
+C. Limitations 
+
+Validation covers three paradigms with established priors, three decoders and healthy participants, so tasks without a prior and clinical populations, whose physiology may differ, are untested. In a clinical cohort the same steps apply unchanged, but the check on the recordings must be repeated on that cohort, since a prior admissible in healthy users may not hold in patients. BCI IV 2a has nine subjects, so an absent effect cannot be separated from an underpowered one. All decrease-type priors are motor imagery, so the distinction between increase and decrease signatures is untested on a non-motor signature. DeepLIFT and LRP could be applied only to EEGNet (Section III-A3), so the findings on method choice may not generalize to transformer architectures. VI. C ONCLUSION 
+
+Agreement between an attribution map and known physiol-ogy is routinely offered as evidence that an EEG decoder has learned the task’s neurophysiology, but without references, other explanations cannot be ruled out. We proposed the Neurophysi-ological Interpretability Framework for EEG-Decoders (NIFE), which quantifies grounding against stated references. For one positive and two negative controls, NIFE returned the expected verdict for each. The SSVEP prior held. The conventional P300 prior failed, attribution located the occipital brain region that independent work reports, and ablation confirmed that the decoders depend on it. The motor-imagery prior was flagged prior to training, and every decoder used the contralateral power decrease in the physiological direction. On SSVEP the decoder whose attribution was most concentrated on the expected brain region depended on that region least specifically, and on P300 attribution was most faithful where the stated prior was most wrong. A grounding claim therefore needs attribution, its references and ablation reported together (Section V-B). Extending the framework to pretrained EEG models and to clinical recordings is the next step. 10 
+
+REFERENCES [1] A. Tegon, N. Lehmann, Y. Li, A. Cossettini, L. Benini, and T. M. Ingolfsson, “Femba on the edge: Physiologically-aware pre-training, quantization, and deployment of a bidirectional mamba eeg foundation model on an ultra-low power microcontroller,” IEEE Trans. Biomed. Eng. , vol. 73, no. 8, pp. 2746–2757, 2026. [2] J. Wang, S. Zhao, Z. Luo, Y. Zhou, H. Jiang, S. Li, T. Li, and G. Pan, “Cbramod: A criss-cross brain foundation model for eeg decoding,” in 
+
+ICLR , Y. Yue, A. Garg, N. Peng, F. Sha, and R. Yu, Eds., vol. 2025, 2025, pp. 75 310–75 346. [3] H. Zhang and H. Li, “Transformer-based eeg decoding: A survey,” IEEE Transactions on Human-Machine Systems , pp. 1–15, 2026. [4] N. Lee, S. Bakas, K. Barmpas, Y. Panagakis, D. Adamos, N. Laskaris, and S. Zafeiriou, “Assessing the capabilities of large brainwave foundation models,” in 2025 IEEE 35th International Workshop on Machine Learning for Signal Processing (MLSP) , 2025, pp. 01–06. [5] N. Lee, K. Barmpas, Y. Panagakis, D. Adamos, N. Laskaris, and S. Zafeiriou, “Are large brainwave foundation models capable yet ? insights from fine-tuning,” in Forty-second ICML , 2025. [6] G. Kuruppu, N. Wagh, V. Kremen, and Y. Varatharajah, “Eeg foundation models: a critical review of current progress and future directions,” J. Neural Eng. , vol. 23, no. 2, p. 021001, mar 2026. [7] R. T. Schirrmeister, J. T. Springenberg, L. D. J. Fiederer, M. Glasstetter, K. Eggensperger, M. Tangermann, F. Hutter, W. Burgard, and T. Ball, “Deep learning with convolutional neural networks for eeg decoding and visualization,” Hum. Brain Mapp. , vol. 38, no. 11, pp. 5391–5420, 2017. [8] V. J. Lawhern, A. J. Solon, N. R. Waytowich, S. M. Gordon, C. P. Hung, and B. J. Lance, “Eegnet: a compact convolutional neural network for eeg-based brain–computer interfaces,” J. Neural Eng. , vol. 15, no. 5, p. 056013, jul 2018. [9] P. Rajpura, H. Cecotti, and Y. Kumar Meena, “Explainable artificial intelligence approaches for brain–computer interfaces: a review and design space,” J. Neural Eng. , vol. 21, no. 4, p. 041003, aug 2024. [10] O. Presacan, J. Ojha, A. Yazidi, E. Monteiro, and P. G. Lind, “A comprehensive review of explainable ai in deep learning algorithms for eeg analysis,” ACM Trans. Comput. Healthcare , vol. 7, no. 2, Mar. 2026. [11] P. Brunner, S. Joshi, S. Briskin, J. R. Wolpaw, H. Bischof, and G. Schalk, “Does the ’p300’ speller depend on eye gaze?” J. Neural Eng. , vol. 7, no. 5, p. 056013, Oct. 2010. [12] E. Yin, Z. Zhou, J. Jiang, F. Chen, Y. Liu, and D. Hu, “A speedy hybrid bci spelling approach combining p300 and ssvep,” IEEE Trans. Biomed. Eng. , vol. 61, no. 2, pp. 473–483, 2014. [13] U. Food, D. Administration et al. , “Cdrh issues guiding principles for transparency of machine learning-enabled medical devices. june 6, 2024.” [14] I. Sturm, S. Lapuschkin, W. Samek, and K.-R. Müller, “Interpretable deep neural networks for single-trial eeg classification,” Journal of Neuroscience Methods , vol. 274, pp. 141–145, 2016. [15] N. Robinson, S.-W. Lee, and C. Guan, “Eeg representation in deep convolutional neural networks for classification of motor imagery,” in 
+
+2019 IEEE SMC , 2019, pp. 1322–1326. [16] Y. Song, Q. Zheng, B. Liu, and X. Gao, “Eeg conformer: Convolutional transformer for eeg decoding and visualization,” IEEE TNSRE , vol. 31, pp. 710–719, 2023. [17] D. Borra and E. Magosso, “Deep learning-based eeg analysis: investigat-ing p3 erp components,” J. Integr. Neurosci. , vol. 20, no. 4, pp. 791–811, 2021. [18] Y. Ming and C.-T. Lin, “The coherence of the working memory study between deep neural networks and neurophysiology: Insights from distinguishing topographical electroencephalogram data under different workloads,” IEEE Systems, Man, and Cybernetics Magazine , vol. 7, no. 4, pp. 24–30, 2021. [19] H. T. Jeremy Chan, M. Wimmer, I. Šimi´ c, G. R. Müller-Putz, and E. Veas, “Informing eeg-based error decoding with explainable ai,” in 2025 IEEE SMC , 2025, pp. 4550–4557. [20] H. Altaheri, G. Muhammad, and M. Alsulaiman, “Physics-informed attention temporal convolutional network for eeg-based motor imagery classification,” IEEE TII , vol. 19, no. 2, pp. 2249–2258, 2023. [21] M. Ogg, R. Hingorani, D. Luna, G. W. Milsap, W. G. Coon, and C. A. Scholl, “Eeg foundation models for bci learn diverse features of electrophysiology,” in 2025 12th International IEEE/EMBS Conference on Neural Engineering (NER) , 2025, pp. 1240–1245. [22] M. Zare, “A negative-control protocol for clinical eeg foundation-model benchmarks: Dataset identity and external-cohort stress testing,” arXiv preprint arXiv:2607.24519, 2026. [23] J. Adebayo, J. Gilmer, M. Muelly, I. Goodfellow, M. Hardt, and B. Kim, “Sanity checks for saliency maps,” in Proceedings of the 32nd NeurIPS ,ser. NIPS’18. Red Hook, NY, USA: Curran Associates Inc., 2018, p. 9525. [24] S. Hooker, D. Erhan, P.-J. Kindermans, and B. Kim, “A benchmark for interpretability methods in deep neural networks,” in NeurIPS , H. Wallach, H. Larochelle, A. Beygelzimer, F. d'Alché-Buc, E. Fox, and R. Garnett, Eds., vol. 32. Curran Associates, Inc., 2019. [25] A. Sujatha Ravindran and J. Contreras-Vidal, “An empirical comparison of deep learning explainability approaches for eeg using simulated ground truth,” Scientific Reports , vol. 13, no. 1, p. 17709, 2023. [26] S. Haufe, F. Meinecke, K. Görgen, S. Dähne, J.-D. Haynes, B. Blankertz, and F. Bießmann, “On the interpretation of weight vectors of linear models in multivariate neuroimaging,” NeuroImage , vol. 87, pp. 96–110, 2014. [27] R. Wilming, C. Budding, K.-R. Müller, and S. Haufe, “Scrutinizing xai using linear ground-truth data with suppressor variables,” Machine Learning , vol. 111, no. 5, pp. 1903–1923, May 2022. [28] A. Jacovi and Y. Goldberg, “Towards faithfully interpretable NLP systems: How should we define and evaluate faithfulness?” in Proceedings of the 58th Annual Meeting of the ACL , D. Jurafsky, J. Chai, N. Schluter, and J. Tetreault, Eds. Online: Association for Computational Linguistics, Jul. 2020, pp. 4198–4205. [29] U. Širca, M. Alimardani, S. Zafeiriou, and K. Barmpas, “Beyond accuracy: Robustness, interpretability and expressiveness of EEG foundation models,” arXiv preprint arXiv:2605.17562 , 2026. [30] H. Ma and J. Wang, “Eeg-xplain: Decoding neural black-boxes of eeg foundation models,” 2026. [31] J. M. zu Bexten, N. Scherf, B. Franczyk, and S. M. Hofmann, “From clever hans to scientific discovery: Interpreting eeg foundational transformers with lrp,” 2026. [32] D. M. Shama, P. Amornsirikul, and A. Venkataraman, “Eeg-prism: Physiologically-grounded interpretability of predictions by eeg foundation models,” 2026. [33] Y. Wang, T. Li, Y. Yan, W. Song, and X. Zhang, “What causes performance degradation in cross-subject eeg classification?” in 2026 IEEE SMC , 2026, pp. 6939–6944. [34] D. Borra and E. Magosso, “Analyzing frequency-space-time eeg signa-tures via interpretable neural networks: A simulation study,” IEEE Trans. Biomed. Eng. , pp. 1–12, 2026. [35] K. P. Murphy, Probabilistic machine learning: an introduction . MIT press, 2022. [36] D. Janzing, L. Minorics, and P. Bloebaum, “Feature relevance quantifica-tion in explainable ai: A causal problem,” in Proceedings of the Twenty Third International Conference on Artificial Intelligence and Statistics , ser. Proceedings of Machine Learning Research, S. Chiappa and R. Calandra, Eds., vol. 108. PMLR, 26–28 Aug 2020, pp. 2907–2916. [37] M.-H. Lee, O.-Y. Kwon, Y.-J. Kim, H.-K. Kim, Y.-E. Lee, J. Williamson, S. Fazli, and S.-W. Lee, “Eeg dataset and openbmi toolbox for three bci paradigms: an investigation into bci illiteracy,” GigaScience , vol. 8, no. 5, 05 2019. [38] C. Brunner, R. Leeb, G. Müller-Putz, A. Schlögl, and G. Pfurtscheller, “Bci competition 2008–graz data set a,” Graz University of Technology ,vol. 16, p. 1, 2008. [39] Z. Zhang, S. hua Zhong, and Y. Liu, “TorchEEGEMO: A deep learning toolbox towards EEG-based emotion recognition,” Expert Systems with Applications , p. 123550, 2024. [40] A. Shrikumar, P. Greenside, and A. Kundaje, “Learning important features through propagating activation differences,” in Proceedings of the 34th ICML , ser. Proceedings of Machine Learning Research, D. Precup and Y. W. Teh, Eds., vol. 70. PMLR, 06–11 Aug 2017, pp. 3145–3153. [41] M. Sundararajan, A. Taly, and Q. Yan, “Axiomatic attribution for deep networks,” in Proceedings of the 34th ICML - Volume 70 . JMLR.org, 2017, p. 3319–3328. [42] D. Smilkov, N. Thorat, B. Kim, F. Viégas, and M. Wattenberg, “Smooth-grad: removing noise by adding noise,” arXiv preprint arXiv:1706.03825, 2017. [43] S. Bach, A. Binder, G. Montavon, F. Klauschen, K.-R. Müller, and W. Samek, “On pixel-wise explanations for non-linear classifier decisions by layer-wise relevance propagation,” PLOS ONE , vol. 10, no. 7, pp. 1–46, 07 2015. [44] M. Ancona, E. Ceolini, A. C. Öztireli, and M. H. Gross, “A unified view of gradient-based attribution methods for deep neural networks,” CoRR ,vol. abs/1711.06104, 2017.

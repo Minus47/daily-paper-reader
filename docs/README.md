@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-12-09</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-11</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 1 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 3 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>1</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>0</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>0</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>3</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-09 01:23:03 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-11 01:25:39 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,9 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今天只精读1篇，却是9.0分的硬货：面向跨被试EEG情绪识别的“精确预算域泛化”可迁移通道学习。</p>
-<p>最值得看的是它把“通道选择”与“严格预算约束下的域泛化”绑在一起，正好对应跨被试脑电中个体差异大、可用通道受限这两个现实痛点。</p>
-<p>普通读者可先弄清它的预算定义和跨被试划分协议，再判断这套通道迁移思路能否迁到你自己的EEG任务上。</p>
+<p>2026-12-11 日报速读 3 篇，聚焦多模态情感识别与 EEG 脑机接口解码。最值得看的是 Swin Transformer 与动态加权门控在边缘设备联邦学习中的多模态情感识别（7.0/10），以及 EEG 解码模型神经生理可解释性与滚动起点个体化持续学习两个方向。普通读者可先读情感识别这篇，再关注 EEG 模型如何兼顾泛化与个体适配。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -80,12 +78,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">1 篇</strong>
+    <strong class="dpr-home-dashboard-count">0 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Learning Transferable Channels for Exact-Budget Domain Generalization in Cross-Subject EEG Emotion Recognition">Learning Transferable Channels for Exact-Budget Domain Generalization in Cross-Subject EEG Emotion Recognition</span></li></ul>
+<p class="dpr-home-dashboard-empty">今日暂无推荐。</p>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">eeg-emotion <strong>1</strong></span></div>
+
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -93,12 +91,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">0 篇</strong>
+    <strong class="dpr-home-dashboard-count">3 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p class="dpr-home-dashboard-empty">今日暂无推荐。</p>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Enhancing Multimodal Emotion Recognition with Swin Transformers and Dynamic Weighted Gating for Federated Learning on Edge Devices">Enhancing Multimodal Emotion Recognition with Swin Transformers and Dynamic Weighted Gating for Federated Learning on Edge Devices</span></li><li><span class="dpr-home-dashboard-paper-title" title="Quantifying Neurophysiological Interpretations of Decoding Models for EEG-Based Brain-Computer Interfaces">Quantifying Neurophysiological Interpretations of Decoding Models for EEG-Based Brain-Computer Interfaces</span></li><li><span class="dpr-home-dashboard-paper-title" title="From Generalization to Adaptation: Rolling-Origin Subject-Specific Continual Learning for EEG Foundation Models">From Generalization to Adaptation: Rolling-Origin Subject-Specific Continual Learning for EEG Foundation Models</span></li></ul>
   </div>
-
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">eeg-emotion <strong>2</strong></span><span class="dpr-home-dashboard-tag">bci-emotion <strong>1</strong></span></div>
 </section>
 </div>
 

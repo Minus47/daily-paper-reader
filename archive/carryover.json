@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-09T01:22:17.511288+00:00",
-  "updated_date": "20261209",
+  "generated_at": "2026-12-11T01:25:23.461368+00:00",
+  "updated_date": "20261211",
   "carryover_days": 9,
   "tag_states": {
     "eeg-speech": {
@@ -19,12 +19,12 @@
       "items": []
     },
     "bci-emotion": {
-      "updated_date": "20261209",
+      "updated_date": "20261211",
       "carryover_days": 9,
       "items": []
     },
     "eeg-emotion": {
-      "updated_date": "20261209",
+      "updated_date": "20261211",
       "carryover_days": 9,
       "items": []
     }
